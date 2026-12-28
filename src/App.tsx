@@ -1,0 +1,148 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { MapCanvas, MapCanvasHandle } from './components/canvas/MapCanvas';
+import { TopToolbar } from './components/toolbar/TopToolbar';
+import { LeftSidebar } from './components/sidebar/LeftSidebar';
+import { ContextBar } from './components/toolbar/ContextBar';
+import { ContextMenu } from './components/toolbar/ContextMenu';
+import { PageBar } from './components/bottom/PageBar';
+import { TemplateEditModal } from './components/modals/TemplateEditModal';
+import { OfflineIndicator } from './components/common/OfflineIndicator';
+import { useEditorStore } from './store/useEditorStore';
+import { downloadPng, exportProjectToPdf, waitForFonts } from './utils/export';
+
+export default function App() {
+  const canvasRef = useRef<MapCanvasHandle>(null);
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [templateFormOpen, setTemplateFormOpen] = useState(false);
+  const [isExporting, setIsExporting] = useState(false);
+  const [printImageUrl, setPrintImageUrl] = useState<string | null>(null);
+
+  const hydrate = useEditorStore((s) => s.hydrate);
+  const project = useEditorStore((s) => s.project);
+  const zoom = useEditorStore((s) => s.zoom);
+  const setZoom = useEditorStore((s) => s.setZoom);
+  const toastMessage = useEditorStore((s) => s.toastMessage);
+  const showToast = useEditorStore((s) => s.showToast);
+
+  useEffect(() => {
+    void hydrate();
+  }, [hydrate]);
+
+  const activePage =
+    project.pages.find((p) => p.id === project.activePageId) || project.pages[0];
+
+  const handleZoomIn = () => setZoom(zoom * 1.18);
+  const handleZoomOut = () => setZoom(zoom / 1.18);
+  const handleFit = () => canvasRef.current?.fitToScreen();
+
+  const handleExportPng = async () => {
+    if (!canvasRef.current || isExporting) return;
+    setIsExporting(true);
+    try {
+      await waitForFonts();
+      const dataUrl = await canvasRef.current.exportPageDataUrl(activePage, 2.5);
+      if (dataUrl) {
+        const label = activePage.fields.villageName || activePage.name || 'routemap';
+        await downloadPng(dataUrl, label);
+        showToast('PNG exported');
+      } else {
+        showToast('Could not export PNG');
+      }
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handleExportPdf = async () => {
+    if (!canvasRef.current || isExporting) return;
+    setIsExporting(true);
+    try {
+      const ok = await exportProjectToPdf(project, (page, ratio) =>
+        canvasRef.current!.exportPageDataUrl(page, ratio)
+      );
+      showToast(ok ? `Exported ${project.pages.length}-page PDF` : 'Could not export PDF');
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  const handlePrint = async () => {
+    if (!canvasRef.current || isExporting) return;
+    setIsExporting(true);
+    try {
+      await waitForFonts();
+      const dataUrl = await canvasRef.current.exportPageDataUrl(activePage, 2.5);
+      if (!dataUrl) {
+        showToast('Could not prepare print view');
+        return;
+      }
+      setPrintImageUrl(dataUrl);
+      window.setTimeout(() => {
+        window.print();
+      }, 150);
+    } finally {
+      setIsExporting(false);
+    }
+  };
+
+  return (
+    <div className="h-screen w-screen flex flex-col bg-slate-100 overflow-hidden">
+      {/* Top diagrams.net-style Toolbar */}
+      <TopToolbar
+        onZoomIn={handleZoomIn}
+        onZoomOut={handleZoomOut}
+        onFit={handleFit}
+        onExportPng={handleExportPng}
+        onExportPdf={handleExportPdf}
+        onPrint={handlePrint}
+        onOpenTemplateForm={() => setTemplateFormOpen(true)}
+        onToggleMobileSidebar={() => setMobileSidebarOpen((v) => !v)}
+        isExporting={isExporting}
+      />
+
+      {/* Main Editor Body */}
+      <div className="flex-1 flex min-h-0 overflow-hidden relative no-print">
+        <LeftSidebar
+          mobileOpen={mobileSidebarOpen}
+          onCloseMobile={() => setMobileSidebarOpen(false)}
+        />
+
+        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+          <ContextBar />
+          <MapCanvas ref={canvasRef} />
+        </main>
+      </div>
+
+      {/* Bottom Page Navigation Bar */}
+      <PageBar />
+
+      {/* Overlays */}
+      <ContextMenu />
+      <TemplateEditModal
+        open={templateFormOpen}
+        onClose={() => setTemplateFormOpen(false)}
+      />
+
+      {/* Subtle Offline Indicator */}
+      <OfflineIndicator />
+
+      {/* Subtle Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-12 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-medium px-3.5 py-2 rounded-lg shadow-lg pointer-events-none no-print">
+          {toastMessage}
+        </div>
+      )}
+
+      {/* Print-only A4 Landscape View */}
+      {printImageUrl && (
+        <div className="print-only w-[297mm] h-[210mm]">
+          <img
+            src={printImageUrl}
+            alt="Printable A4 Route Map"
+            className="w-[297mm] h-[210mm] object-contain block"
+          />
+        </div>
+      )}
+    </div>
+  );
+}

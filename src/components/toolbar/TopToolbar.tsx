@@ -1,0 +1,567 @@
+import React, { useEffect, useRef, useState } from 'react';
+import {
+  Copy,
+  Download,
+  FileDown,
+  FileJson,
+  FilePlus,
+  FileText,
+  Grid3X3,
+  Image as ImageIcon,
+  Lock,
+  Magnet,
+  Maximize2,
+  Menu,
+  MoreHorizontal,
+  Printer,
+  Redo2,
+  RotateCcw,
+  Save,
+  Trash2,
+  Undo2,
+  Unlock,
+  Upload,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
+import { useEditorStore } from '../../store/useEditorStore';
+import { downloadProjectJson, validateProject } from '../../utils/storage';
+import { downloadSvg, exportPageToSvg, importSvgToPage } from '../../utils/svg';
+import { PWAInstallButton } from '../common/PWAInstallButton';
+
+interface TopToolbarProps {
+  onZoomIn: () => void;
+  onZoomOut: () => void;
+  onFit: () => void;
+  onExportPng: () => void;
+  onExportPdf: () => void;
+  onPrint: () => void;
+  onOpenTemplateForm: () => void;
+  onToggleMobileSidebar: () => void;
+  isExporting: boolean;
+}
+
+export const TopToolbar: React.FC<TopToolbarProps> = ({
+  onZoomIn,
+  onZoomOut,
+  onFit,
+  onExportPng,
+  onExportPdf,
+  onPrint,
+  onOpenTemplateForm,
+  onToggleMobileSidebar,
+  isExporting,
+}) => {
+  const [fileMenuOpen, setFileMenuOpen] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const fileMenuRef = useRef<HTMLDivElement>(null);
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+  const importInputRef = useRef<HTMLInputElement>(null);
+  const svgImportInputRef = useRef<HTMLInputElement>(null);
+
+  const project = useEditorStore((s) => s.project);
+  const selectedIds = useEditorStore((s) => s.selectedIds);
+  const zoom = useEditorStore((s) => s.zoom);
+  const showGrid = useEditorStore((s) => s.showGrid);
+  const snapToGrid = useEditorStore((s) => s.snapToGrid);
+  const templateUnlocked = useEditorStore((s) => s.templateUnlocked);
+  const history = useEditorStore((s) => s.history);
+
+  const undo = useEditorStore((s) => s.undo);
+  const redo = useEditorStore((s) => s.redo);
+  const deleteSelected = useEditorStore((s) => s.deleteSelected);
+  const duplicateSelected = useEditorStore((s) => s.duplicateSelected);
+  const toggleGrid = useEditorStore((s) => s.toggleGrid);
+  const toggleSnapToGrid = useEditorStore((s) => s.toggleSnapToGrid);
+  const toggleTemplateUnlocked = useEditorStore((s) => s.toggleTemplateUnlocked);
+  const resetTemplateOffsets = useEditorStore((s) => s.resetTemplateOffsets);
+  const saveNow = useEditorStore((s) => s.saveNow);
+  const createNewProject = useEditorStore((s) => s.createNewProject);
+  const importProject = useEditorStore((s) => s.importProject);
+  const importSvgPage = useEditorStore((s) => s.importSvgPage);
+  const showToast = useEditorStore((s) => s.showToast);
+
+  const pageHistory = history[project.activePageId] || { past: [], future: [] };
+  const canUndo = pageHistory.past.length > 0;
+  const canRedo = pageHistory.future.length > 0;
+
+  useEffect(() => {
+    const close = (e: MouseEvent) => {
+      if (fileMenuRef.current && !fileMenuRef.current.contains(e.target as Node)) {
+        setFileMenuOpen(false);
+      }
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreMenuOpen(false);
+      }
+    };
+    window.addEventListener('mousedown', close);
+    return () => window.removeEventListener('mousedown', close);
+  }, []);
+
+  const handleImportFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (!validateProject(parsed)) {
+          showToast('Invalid project JSON file');
+          return;
+        }
+        importProject(parsed);
+      } catch {
+        showToast('Could not read JSON file');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleImportSvgFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const baseName = file.name.replace(/\.svg$/i, '') || 'Imported SVG';
+        const { page, exact } = importSvgToPage(String(reader.result), baseName);
+        importSvgPage(page, true);
+        showToast(
+          exact
+            ? `Imported "${page.name}" (100% lossless SVG)`
+            : `Imported "${page.name}" (${page.objects.length} vector items)`
+        );
+      } catch (err) {
+        showToast(err instanceof Error ? err.message : 'Could not import SVG');
+      }
+    };
+    reader.readAsText(file);
+  };
+
+  const handleExportSvg = () => {
+    const activePage =
+      project.pages.find((p) => p.id === project.activePageId) || project.pages[0];
+    const markup = exportPageToSvg(activePage);
+    const label = activePage.fields.villageName || activePage.name || 'routemap';
+    downloadSvg(markup, label);
+    showToast('SVG exported (100% vector)');
+  };
+
+  const iconBtn =
+    'flex items-center justify-center min-w-[34px] h-[34px] rounded-md text-slate-700 hover:bg-slate-100 active:bg-slate-200 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer shrink-0';
+
+  const activeBtn =
+    'flex items-center justify-center min-w-[34px] h-[34px] rounded-md bg-blue-50 text-blue-700 border border-blue-200 transition-colors cursor-pointer shrink-0';
+
+  return (
+    <header className="h-12 bg-white border-b border-slate-200 px-2 flex items-center justify-between gap-1.5 z-40 shrink-0 no-print">
+      <input
+        ref={importInputRef}
+        type="file"
+        accept="application/json,.json"
+        className="hidden"
+        onChange={handleImportFile}
+      />
+      <input
+        ref={svgImportInputRef}
+        type="file"
+        accept=".svg,image/svg+xml"
+        className="hidden"
+        onChange={handleImportSvgFile}
+      />
+
+      {/* Left: Mobile Sidebar Toggle + Brand + File Menu */}
+      <div className="flex items-center gap-1 min-w-0">
+        <button
+          onClick={onToggleMobileSidebar}
+          className={`${iconBtn} lg:hidden`}
+          title="Tools"
+          aria-label="Toggle tools panel"
+        >
+          <Menu className="w-4 h-4" />
+        </button>
+
+        <span className="hidden sm:inline-block text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 px-1.5">
+          RouteMap Maker
+        </span>
+
+        {/* File Dropdown */}
+        <div className="relative" ref={fileMenuRef}>
+          <button
+            onClick={() => setFileMenuOpen((o) => !o)}
+            className="h-[34px] px-2.5 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            <span>File</span>
+          </button>
+
+          {fileMenuOpen && (
+            <div className="absolute left-0 top-10 w-56 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-50 text-xs">
+              <button
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  createNewProject();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <FilePlus className="w-3.5 h-3.5 text-slate-500" />
+                New Blank Project
+              </button>
+              <button
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  onOpenTemplateForm();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5 text-slate-500" />
+                Edit Page Info Form
+              </button>
+              <button
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  toggleTemplateUnlocked();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                {templateUnlocked ? (
+                  <Lock className="w-3.5 h-3.5 text-amber-600" />
+                ) : (
+                  <Unlock className="w-3.5 h-3.5 text-slate-500" />
+                )}
+                {templateUnlocked ? 'Lock Template' : 'Unlock Template'}
+              </button>
+              {templateUnlocked && (
+                <button
+                  onClick={() => {
+                    setFileMenuOpen(false);
+                    resetTemplateOffsets();
+                  }}
+                  className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                  Reset Template Layout
+                </button>
+              )}
+              <div className="my-1 border-t border-slate-100" />
+              <button
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  void saveNow();
+                  showToast('Saved locally');
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5 text-slate-500" />
+                Save Project
+              </button>
+              <button
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  importInputRef.current?.click();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5 text-slate-500" />
+                Import Project (JSON)
+              </button>
+              <button
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  downloadProjectJson(project);
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <FileJson className="w-3.5 h-3.5 text-slate-500" />
+                Export Project (JSON)
+              </button>
+              <div className="my-1 border-t border-slate-100" />
+              <button
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  svgImportInputRef.current?.click();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5 text-slate-500" />
+                Import SVG (Vector)
+              </button>
+              <button
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  handleExportSvg();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <FileDown className="w-3.5 h-3.5 text-slate-500" />
+                Export SVG (Current Page)
+              </button>
+              <button
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  onExportPng();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <ImageIcon className="w-3.5 h-3.5 text-slate-500" />
+                Export PNG (Current Page)
+              </button>
+              <button
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  onExportPdf();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <FileDown className="w-3.5 h-3.5 text-slate-500" />
+                Export PDF (All Pages A4)
+              </button>
+              <button
+                onClick={() => {
+                  setFileMenuOpen(false);
+                  onPrint();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5 text-slate-500" />
+                Print A4 Landscape
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="w-px h-5 bg-slate-200 mx-0.5 hidden sm:block" />
+
+        {/* Undo / Redo */}
+        <button onClick={undo} disabled={!canUndo} className={iconBtn} title="Undo (Ctrl+Z)">
+          <Undo2 className="w-4 h-4" />
+        </button>
+        <button onClick={redo} disabled={!canRedo} className={iconBtn} title="Redo (Ctrl+Y)">
+          <Redo2 className="w-4 h-4" />
+        </button>
+
+        <div className="w-px h-5 bg-slate-200 mx-0.5 hidden md:block" />
+
+        {/* Delete / Duplicate */}
+        <button
+          onClick={duplicateSelected}
+          disabled={selectedIds.length === 0}
+          className={`${iconBtn} hidden md:flex`}
+          title="Duplicate (Ctrl+D)"
+        >
+          <Copy className="w-4 h-4" />
+        </button>
+        <button
+          onClick={deleteSelected}
+          disabled={selectedIds.length === 0}
+          className={`${iconBtn} hidden md:flex`}
+          title="Delete (Del)"
+        >
+          <Trash2 className="w-4 h-4" />
+        </button>
+
+        <div className="w-px h-5 bg-slate-200 mx-0.5 hidden sm:block" />
+
+        {/* Zoom Controls */}
+        <button onClick={onZoomOut} className={iconBtn} title="Zoom Out">
+          <ZoomOut className="w-4 h-4" />
+        </button>
+        <span className="hidden sm:inline-block text-[11px] font-mono tabular-nums text-slate-600 w-10 text-center">
+          {Math.round(zoom * 100)}%
+        </span>
+        <button onClick={onZoomIn} className={iconBtn} title="Zoom In">
+          <ZoomIn className="w-4 h-4" />
+        </button>
+        <button onClick={onFit} className={iconBtn} title="Fit to Screen">
+          <Maximize2 className="w-3.5 h-3.5" />
+        </button>
+
+        <div className="w-px h-5 bg-slate-200 mx-0.5 hidden lg:block" />
+
+        {/* Grid & Snap */}
+        <button
+          onClick={toggleGrid}
+          className={`${showGrid ? activeBtn : iconBtn} hidden lg:flex`}
+          title="Grid ON/OFF"
+        >
+          <Grid3X3 className="w-4 h-4" />
+        </button>
+        <button
+          onClick={toggleSnapToGrid}
+          className={`${snapToGrid ? activeBtn : iconBtn} hidden lg:flex`}
+          title="Snap to Grid"
+        >
+          <Magnet className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Right: Save, Export PNG, Export PDF, Print + Mobile Overflow */}
+      <div className="flex items-center gap-1 shrink-0">
+        <PWAInstallButton variant="toolbar" />
+
+        <button
+          onClick={() => {
+            void saveNow();
+            showToast('Saved locally');
+          }}
+          className={`${iconBtn} hidden xl:flex`}
+          title="Save Project"
+        >
+          <Save className="w-4 h-4" />
+        </button>
+
+        <button
+          onClick={handleExportSvg}
+          className="hidden lg:flex items-center gap-1 h-[32px] px-2.5 rounded-md text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 whitespace-nowrap shrink-0 cursor-pointer"
+          title="Export SVG (100% Vector)"
+        >
+          <FileDown className="w-3.5 h-3.5" />
+          SVG
+        </button>
+
+        <button
+          onClick={onExportPng}
+          disabled={isExporting}
+          className="hidden md:flex items-center gap-1 h-[32px] px-2.5 rounded-md text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+          title="Export PNG"
+        >
+          <ImageIcon className="w-3.5 h-3.5" />
+          PNG
+        </button>
+
+        <button
+          onClick={onExportPdf}
+          disabled={isExporting}
+          className="flex items-center gap-1 h-[32px] px-2.5 rounded-md text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+          title="Export A4 Landscape PDF"
+        >
+          <Download className="w-3.5 h-3.5" />
+          {isExporting ? 'Exporting…' : 'PDF'}
+        </button>
+
+        <button
+          onClick={onPrint}
+          className={`${iconBtn} hidden md:flex`}
+          title="Print"
+        >
+          <Printer className="w-4 h-4" />
+        </button>
+
+        {/* Mobile Overflow Menu */}
+        <div className="relative md:hidden" ref={moreMenuRef}>
+          <button
+            onClick={() => setMoreMenuOpen((o) => !o)}
+            className={iconBtn}
+            title="More actions"
+          >
+            <MoreHorizontal className="w-4 h-4" />
+          </button>
+
+          {moreMenuOpen && (
+            <div className="absolute right-0 top-10 w-48 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-50 text-xs">
+              <button
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  toggleGrid();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <Grid3X3 className="w-3.5 h-3.5" />
+                Grid: {showGrid ? 'ON' : 'OFF'}
+              </button>
+              <button
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  toggleSnapToGrid();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <Magnet className="w-3.5 h-3.5" />
+                Snap: {snapToGrid ? 'ON' : 'OFF'}
+              </button>
+              <button
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  duplicateSelected();
+                }}
+                disabled={selectedIds.length === 0}
+                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 disabled:opacity-40 cursor-pointer"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                Duplicate
+              </button>
+              <button
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  deleteSelected();
+                }}
+                disabled={selectedIds.length === 0}
+                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-red-600 disabled:opacity-40 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                Delete
+              </button>
+              <div className="my-1 border-t border-slate-100" />
+              <button
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  svgImportInputRef.current?.click();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <Upload className="w-3.5 h-3.5" />
+                Import SVG
+              </button>
+              <button
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  handleExportSvg();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <FileDown className="w-3.5 h-3.5" />
+                Export SVG
+              </button>
+              <button
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  onExportPng();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <ImageIcon className="w-3.5 h-3.5" />
+                Export PNG
+              </button>
+              <button
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  onPrint();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Print
+              </button>
+              <button
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  onOpenTemplateForm();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                Edit Info Panel
+              </button>
+              <PWAInstallButton
+                variant="menu"
+                onAction={() => setMoreMenuOpen(false)}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </header>
+  );
+};

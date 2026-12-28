@@ -1,0 +1,1274 @@
+import { create } from 'zustand';
+import {
+  DEFAULT_TEMPLATE_FIELDS,
+  LINE_PRESETS,
+  MAP_SWATCHES,
+  SYMBOL_LIBRARY,
+} from '../constants/template';
+import {
+  DEFAULT_LAYER_ORDER,
+  getLayerGroupState,
+  getPageLayerOrder,
+} from '../constants/layers';
+import {
+  ActiveTemplateEdit,
+  ContextMenuState,
+  HouseObject,
+  HouseSettings,
+  HouseStatus,
+  LayerGroupId,
+  LineKind,
+  LineObject,
+  LineSettings,
+  MapObject,
+  MapPage,
+  RouteMapProject,
+  ShapeKind,
+  ShapeSettings,
+  SymbolKind,
+  TemplateFields,
+  TemplateOffsets,
+  TextSettings,
+  ToolMode,
+} from '../types/map';
+import { generateId } from '../utils/id';
+import {
+  footprintPairKey,
+  isSmartFootprintEnabled,
+  isSmartFootprintLine,
+  reconcileSmartFootprints,
+} from '../utils/smartFootprint';
+import { loadProjectFromDb, saveProjectToDb } from '../utils/storage';
+
+const MAX_HISTORY = 60;
+
+function createBlankPage(dayIndex = 1, name?: string): MapPage {
+  return {
+    id: generateId('page'),
+    name: name || `Page-${dayIndex}`,
+    fields: {
+      ...DEFAULT_TEMPLATE_FIELDS,
+      dayNo: String(dayIndex),
+    },
+    houseSettings: {
+      startNumber: 1,
+      nextNumber: 1,
+      size: 28,
+      numberFontSize: 10,
+      numberPosition: 'bottom',
+      smartFootprint: true,
+    },
+    layerOrder: [...DEFAULT_LAYER_ORDER],
+    objects: [],
+  };
+}
+
+function createInitialProject(): RouteMapProject {
+  const firstPage = createBlankPage(1, 'Page-1');
+  return {
+    id: generateId('proj'),
+    version: 1,
+    title: 'Polio Route Map',
+    updatedAt: Date.now(),
+    pages: [firstPage],
+    activePageId: firstPage.id,
+  };
+}
+
+function cloneObjects(objs: MapObject[]): MapObject[] {
+  return JSON.parse(JSON.stringify(objs)) as MapObject[];
+}
+
+function computeNextHouseNumber(page: MapPage): number {
+  const used = new Set<number>();
+  let maxNum = page.houseSettings.startNumber - 1;
+  for (const obj of page.objects) {
+    if (obj.type === 'house') {
+      used.add(obj.houseNumber);
+      if (obj.houseNumber > maxNum) maxNum = obj.houseNumber;
+    }
+  }
+  let candidate = Math.max(page.houseSettings.startNumber, page.houseSettings.nextNumber);
+  if (used.has(candidate)) {
+    candidate = maxNum + 1;
+  }
+  while (used.has(candidate)) {
+    candidate += 1;
+  }
+  return candidate;
+}
+
+export function countHouses(page: MapPage): number {
+  let count = 0;
+  for (const obj of page.objects) {
+    if (obj.type === 'house') count += 1;
+  }
+  return count;
+}
+
+interface HistoryBucket {
+  past: MapObject[][];
+  future: MapObject[][];
+}
+
+interface EditorState {
+  project: RouteMapProject;
+  hydrated: boolean;
+  saving: boolean;
+  lastSavedAt: number | null;
+  toastMessage: string | null;
+
+  // Tool & UI state
+  toolMode: ToolMode;
+  activeLineKind: LineKind;
+  activeSymbolKind: SymbolKind;
+  activeShapeKind: ShapeKind;
+  textSettings: TextSettings;
+  lineSettings: LineSettings;
+  shapeSettings: ShapeSettings;
+
+  // Selection & editing
+  selectedIds: string[];
+  editingTextId: string | null;
+  editingTemplateField: ActiveTemplateEdit | null;
+  contextMenu: ContextMenuState;
+  clipboard: MapObject[];
+
+  // View state
+  zoom: number;
+  panX: number;
+  panY: number;
+  showGrid: boolean;
+  snapToGrid: boolean;
+  templateUnlocked: boolean;
+  activeSidebarTab: 'tools' | 'layers' | null;
+
+  // History per page
+  history: Record<string, HistoryBucket>;
+
+  // Actions
+  hydrate: () => Promise<void>;
+  saveNow: () => Promise<void>;
+  showToast: (msg: string) => void;
+  clearToast: () => void;
+
+  setToolMode: (mode: ToolMode) => void;
+  setActiveLineKind: (kind: LineKind) => void;
+  setActiveSymbolKind: (kind: SymbolKind) => void;
+  setActiveShapeKind: (kind: ShapeKind) => void;
+  updateTextSettings: (patch: Partial<TextSettings>) => void;
+  updateLineSettings: (patch: Partial<LineSettings>) => void;
+  updateShapeSettings: (patch: Partial<ShapeSettings>) => void;
+  updateHouseSettings: (patch: Partial<HouseSettings>) => void;
+
+  setSelectedIds: (ids: string[]) => void;
+  setEditingTextId: (id: string | null) => void;
+  setEditingTemplateField: (edit: ActiveTemplateEdit | null) => void;
+  setContextMenu: (menu: ContextMenuState) => void;
+  closeContextMenu: () => void;
+
+  setZoom: (zoom: number) => void;
+  setPan: (x: number, y: number) => void;
+  toggleGrid: () => void;
+  toggleSnapToGrid: () => void;
+  toggleTemplateUnlocked: () => void;
+  setActiveSidebarTab: (tab: 'tools' | 'layers' | null) => void;
+
+  // History helpers
+  pushHistorySnapshot: (pageId?: string) => void;
+  undo: () => void;
+  redo: () => void;
+
+  // Page management
+  setActivePage: (pageId: string) => void;
+  addPage: () => void;
+  renamePage: (pageId: string, name: string) => void;
+  duplicatePage: (pageId: string) => void;
+  deletePage: (pageId: string) => void;
+  setProjectTitle: (title: string) => void;
+  createNewProject: () => void;
+  importProject: (project: RouteMapProject) => void;
+
+  // Template fields
+  updateTemplateField: (field: keyof TemplateFields, value: string) => void;
+  updateTemplateOffset: (key: keyof TemplateOffsets, x: number, y: number) => void;
+  resetTemplateOffsets: () => void;
+
+  // Object operations
+  addHouseAt: (x: number, y: number) => HouseObject;
+  addObject: (obj: MapObject, recordHistory?: boolean) => void;
+  updateObject: (id: string, patch: Partial<MapObject>, recordHistory?: boolean) => void;
+  updateObjectsBatch: (
+    updates: Array<{ id: string; patch: Partial<MapObject> }>,
+    recordHistory?: boolean
+  ) => void;
+  setHouseStatus: (id: string, status: HouseStatus) => void;
+  renumberAllHouses: () => void;
+  deleteSelected: () => void;
+  deleteById: (id: string) => void;
+  duplicateSelected: () => void;
+  duplicateById: (id: string) => void;
+  copySelected: () => void;
+  pasteClipboard: () => void;
+  bringForward: (id?: string) => void;
+  sendBackward: (id?: string) => void;
+  bringToFront: (id?: string) => void;
+  sendToBack: (id?: string) => void;
+  toggleObjectLock: (id: string) => void;
+  toggleObjectVisible: (id: string) => void;
+  reorderObject: (id: string, direction: 'up' | 'down') => void;
+  toggleLayerGroupVisible: (groupId: LayerGroupId) => void;
+  toggleLayerGroupLock: (groupId: LayerGroupId) => void;
+  moveLayerGroup: (groupId: LayerGroupId, direction: 'up' | 'down') => void;
+  importSvgPage: (page: MapPage, asNewPage?: boolean) => void;
+}
+
+let saveTimer: number | null = null;
+let toastTimer: number | null = null;
+
+function scheduleSave(getState: () => EditorState) {
+  if (saveTimer !== null) {
+    window.clearTimeout(saveTimer);
+  }
+  saveTimer = window.setTimeout(() => {
+    saveTimer = null;
+    void getState().saveNow();
+  }, 600);
+}
+
+function getActivePage(project: RouteMapProject): MapPage {
+  return project.pages.find((p) => p.id === project.activePageId) || project.pages[0];
+}
+
+export const useEditorStore = create<EditorState>((set, get) => ({
+  project: createInitialProject(),
+  hydrated: false,
+  saving: false,
+  lastSavedAt: null,
+  toastMessage: null,
+
+  toolMode: 'SELECT',
+  activeLineKind: 'road',
+  activeSymbolKind: 'mosque',
+  activeShapeKind: 'polygon',
+
+  textSettings: {
+    fontSize: 15,
+    fontFamily: '"DM Sans", sans-serif',
+    fontStyle: 'bold',
+    fill: '#111827',
+    direction: 'ltr',
+    align: 'left',
+    showBackground: false,
+    backgroundColor: '#ffffff',
+  },
+
+  lineSettings: {
+    kind: 'road',
+    stroke: LINE_PRESETS.road.stroke,
+    strokeWidth: LINE_PRESETS.road.strokeWidth,
+    lineStyle: LINE_PRESETS.road.lineStyle,
+    tension: 0,
+    arrowStart: LINE_PRESETS.road.arrowStart,
+    arrowEnd: LINE_PRESETS.road.arrowEnd,
+  },
+
+  shapeSettings: {
+    kind: 'polygon',
+    fill: '#f5cfa6',
+    stroke: '#d99a5e',
+    strokeWidth: 1.5,
+    opacity: 0.45,
+  },
+
+  selectedIds: [],
+  editingTextId: null,
+  editingTemplateField: null,
+  contextMenu: { visible: false, screenX: 0, screenY: 0, targetId: null },
+  clipboard: [],
+
+  zoom: 1,
+  panX: 0,
+  panY: 0,
+  showGrid: true,
+  snapToGrid: false,
+  templateUnlocked: false,
+  activeSidebarTab: 'tools',
+
+  history: {},
+
+  hydrate: async () => {
+    const saved = await loadProjectFromDb();
+    if (saved) {
+      set({
+        project: saved,
+        hydrated: true,
+        lastSavedAt: saved.updatedAt,
+        selectedIds: [],
+        editingTextId: null,
+      });
+    } else {
+      set({ hydrated: true });
+    }
+  },
+
+  saveNow: async () => {
+    const current = get().project;
+    set({ saving: true });
+    const updated: RouteMapProject = { ...current, updatedAt: Date.now() };
+    await saveProjectToDb(updated);
+    set({ project: updated, saving: false, lastSavedAt: updated.updatedAt });
+  },
+
+  showToast: (msg: string) => {
+    if (toastTimer !== null) window.clearTimeout(toastTimer);
+    set({ toastMessage: msg });
+    toastTimer = window.setTimeout(() => {
+      set({ toastMessage: null });
+      toastTimer = null;
+    }, 2400);
+  },
+
+  clearToast: () => set({ toastMessage: null }),
+
+  setToolMode: (mode) => {
+    set({
+      toolMode: mode,
+      editingTextId: null,
+      contextMenu: { visible: false, screenX: 0, screenY: 0, targetId: null },
+    });
+  },
+
+  setActiveLineKind: (kind) => {
+    const preset = LINE_PRESETS[kind];
+    set({
+      toolMode: 'LINE',
+      activeLineKind: kind,
+      lineSettings: {
+        kind,
+        stroke: preset.stroke,
+        strokeWidth: preset.strokeWidth,
+        lineStyle: preset.lineStyle,
+        tension: kind === 'footprint' ? 0.15 : 0,
+        arrowStart: preset.arrowStart,
+        arrowEnd: preset.arrowEnd,
+      },
+      editingTextId: null,
+    });
+  },
+
+  setActiveSymbolKind: (kind) => {
+    set({ toolMode: 'SYMBOL', activeSymbolKind: kind, editingTextId: null });
+  },
+
+  setActiveShapeKind: (kind) => {
+    const defaults =
+      kind === 'polygon'
+        ? { fill: '#f5cfa6', stroke: '#d99a5e', strokeWidth: 1.5, opacity: 0.45 }
+        : kind === 'freehand'
+          ? { fill: 'transparent', stroke: '#111827', strokeWidth: 2, opacity: 1 }
+          : { fill: '#fef3c7', stroke: '#b87344', strokeWidth: 1.5, opacity: 0.6 };
+    set({
+      toolMode: 'SHAPE',
+      activeShapeKind: kind,
+      shapeSettings: { kind, ...defaults },
+      editingTextId: null,
+    });
+  },
+
+  updateTextSettings: (patch) =>
+    set((s) => ({ textSettings: { ...s.textSettings, ...patch } })),
+
+  updateLineSettings: (patch) =>
+    set((s) => ({ lineSettings: { ...s.lineSettings, ...patch } })),
+
+  updateShapeSettings: (patch) =>
+    set((s) => ({ shapeSettings: { ...s.shapeSettings, ...patch } })),
+
+  updateHouseSettings: (patch) => {
+    set((s) => {
+      const pages = s.project.pages.map((p) => {
+        if (p.id !== s.project.activePageId) return p;
+        const nextHouseSettings = { ...p.houseSettings, ...patch };
+        if (patch.startNumber !== undefined && patch.nextNumber === undefined) {
+          nextHouseSettings.nextNumber = Math.max(1, patch.startNumber);
+        }
+        const nextPage: MapPage = { ...p, houseSettings: nextHouseSettings };
+        if (patch.smartFootprint === true) {
+          const reconciled = reconcileSmartFootprints(nextPage);
+          return {
+            ...nextPage,
+            objects: reconciled.objects,
+            suppressedFootprints: reconciled.suppressedFootprints,
+          };
+        }
+        return nextPage;
+      });
+      return { project: { ...s.project, pages } };
+    });
+    scheduleSave(get);
+  },
+
+  setSelectedIds: (ids) => set({ selectedIds: ids }),
+  setEditingTextId: (id) => set({ editingTextId: id }),
+  setEditingTemplateField: (edit) => set({ editingTemplateField: edit }),
+  setContextMenu: (menu) => set({ contextMenu: menu }),
+  closeContextMenu: () =>
+    set({ contextMenu: { visible: false, screenX: 0, screenY: 0, targetId: null } }),
+
+  setZoom: (zoom) => set({ zoom: Math.min(4, Math.max(0.25, zoom)) }),
+  setPan: (panX, panY) => set({ panX, panY }),
+  toggleGrid: () => set((s) => ({ showGrid: !s.showGrid })),
+  toggleSnapToGrid: () => set((s) => ({ snapToGrid: !s.snapToGrid })),
+  toggleTemplateUnlocked: () =>
+    set((s) => ({ templateUnlocked: !s.templateUnlocked })),
+  setActiveSidebarTab: (tab) => set({ activeSidebarTab: tab }),
+
+  pushHistorySnapshot: (pageId) => {
+    const state = get();
+    const pid = pageId || state.project.activePageId;
+    const page = state.project.pages.find((p) => p.id === pid);
+    if (!page) return;
+    const bucket = state.history[pid] || { past: [], future: [] };
+    const past = [...bucket.past, cloneObjects(page.objects)];
+    if (past.length > MAX_HISTORY) past.shift();
+    set({
+      history: {
+        ...state.history,
+        [pid]: { past, future: [] },
+      },
+    });
+  },
+
+  undo: () => {
+    const state = get();
+    const pid = state.project.activePageId;
+    const page = getActivePage(state.project);
+    const bucket = state.history[pid];
+    if (!bucket || bucket.past.length === 0) return;
+
+    const previous = bucket.past[bucket.past.length - 1];
+    const newPast = bucket.past.slice(0, -1);
+    const newFuture = [cloneObjects(page.objects), ...bucket.future].slice(0, MAX_HISTORY);
+
+    set({
+      project: {
+        ...state.project,
+        pages: state.project.pages.map((p) =>
+          p.id === pid ? { ...p, objects: previous } : p
+        ),
+      },
+      history: {
+        ...state.history,
+        [pid]: { past: newPast, future: newFuture },
+      },
+      selectedIds: [],
+      editingTextId: null,
+    });
+    scheduleSave(get);
+  },
+
+  redo: () => {
+    const state = get();
+    const pid = state.project.activePageId;
+    const page = getActivePage(state.project);
+    const bucket = state.history[pid];
+    if (!bucket || bucket.future.length === 0) return;
+
+    const next = bucket.future[0];
+    const newFuture = bucket.future.slice(1);
+    const newPast = [...bucket.past, cloneObjects(page.objects)].slice(-MAX_HISTORY);
+
+    set({
+      project: {
+        ...state.project,
+        pages: state.project.pages.map((p) => (p.id === pid ? { ...p, objects: next } : p)),
+      },
+      history: {
+        ...state.history,
+        [pid]: { past: newPast, future: newFuture },
+      },
+      selectedIds: [],
+      editingTextId: null,
+    });
+    scheduleSave(get);
+  },
+
+  setActivePage: (pageId) => {
+    set({
+      project: { ...get().project, activePageId: pageId },
+      selectedIds: [],
+      editingTextId: null,
+      editingTemplateField: null,
+      contextMenu: { visible: false, screenX: 0, screenY: 0, targetId: null },
+    });
+    scheduleSave(get);
+  },
+
+  addPage: () => {
+    const state = get();
+    const nextNum = state.project.pages.length + 1;
+    const newPage = createBlankPage(nextNum, `Page-${nextNum}`);
+    // Inherit only UC / AIC if user wants consistent campaign context? Wait:
+    // prompt states: "Keep all editable fields independent. Start with an empty drawing area."
+    // So keep every editable field completely fresh & independent!
+    set({
+      project: {
+        ...state.project,
+        pages: [...state.project.pages, newPage],
+        activePageId: newPage.id,
+        updatedAt: Date.now(),
+      },
+      selectedIds: [],
+      editingTextId: null,
+      editingTemplateField: null,
+    });
+    scheduleSave(get);
+    get().showToast(`Created ${newPage.name}`);
+  },
+
+  renamePage: (pageId, name) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) => (p.id === pageId ? { ...p, name: trimmed } : p)),
+      },
+    }));
+    scheduleSave(get);
+  },
+
+  duplicatePage: (pageId) => {
+    const state = get();
+    const src = state.project.pages.find((p) => p.id === pageId);
+    if (!src) return;
+    const copy: MapPage = {
+      id: generateId('page'),
+      name: `${src.name} Copy`,
+      fields: { ...src.fields },
+      houseSettings: { ...src.houseSettings },
+      objects: cloneObjects(src.objects).map((o) => ({ ...o, id: generateId(o.type) })),
+      templateOffsets: src.templateOffsets ? JSON.parse(JSON.stringify(src.templateOffsets)) : undefined,
+    };
+    const idx = state.project.pages.findIndex((p) => p.id === pageId);
+    const pages = [...state.project.pages];
+    pages.splice(idx + 1, 0, copy);
+    set({
+      project: { ...state.project, pages, activePageId: copy.id },
+      selectedIds: [],
+      editingTextId: null,
+    });
+    scheduleSave(get);
+    get().showToast(`Duplicated ${src.name}`);
+  },
+
+  deletePage: (pageId) => {
+    const state = get();
+    if (state.project.pages.length <= 1) {
+      get().showToast('Cannot delete the last page');
+      return;
+    }
+    const pages = state.project.pages.filter((p) => p.id !== pageId);
+    const activePageId =
+      state.project.activePageId === pageId ? pages[0].id : state.project.activePageId;
+    const nextHistory = { ...state.history };
+    delete nextHistory[pageId];
+    set({
+      project: { ...state.project, pages, activePageId },
+      history: nextHistory,
+      selectedIds: [],
+      editingTextId: null,
+    });
+    scheduleSave(get);
+    get().showToast('Page deleted');
+  },
+
+  setProjectTitle: (title) => {
+    set((s) => ({ project: { ...s.project, title } }));
+    scheduleSave(get);
+  },
+
+  createNewProject: () => {
+    const proj = createInitialProject();
+    set({
+      project: proj,
+      history: {},
+      selectedIds: [],
+      editingTextId: null,
+      editingTemplateField: null,
+    });
+    scheduleSave(get);
+    get().showToast('New project created');
+  },
+
+  importProject: (project) => {
+    const validActive = project.pages.some((p) => p.id === project.activePageId)
+      ? project.activePageId
+      : project.pages[0].id;
+    set({
+      project: { ...project, activePageId: validActive },
+      history: {},
+      selectedIds: [],
+      editingTextId: null,
+      editingTemplateField: null,
+    });
+    scheduleSave(get);
+    get().showToast(`Imported "${project.title}"`);
+  },
+
+  updateTemplateField: (field, value) => {
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) =>
+          p.id === s.project.activePageId
+            ? { ...p, fields: { ...p.fields, [field]: value } }
+            : p
+        ),
+      },
+    }));
+    scheduleSave(get);
+  },
+
+  updateTemplateOffset: (key, x, y) => {
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) =>
+          p.id === s.project.activePageId
+            ? {
+                ...p,
+                templateOffsets: {
+                  ...p.templateOffsets,
+                  [key]: { x, y },
+                },
+              }
+            : p
+        ),
+      },
+    }));
+    scheduleSave(get);
+  },
+
+  resetTemplateOffsets: () => {
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) =>
+          p.id === s.project.activePageId ? { ...p, templateOffsets: undefined } : p
+        ),
+      },
+    }));
+    scheduleSave(get);
+    get().showToast('Template layout reset');
+  },
+
+  addHouseAt: (x, y) => {
+    const state = get();
+    const page = getActivePage(state.project);
+    state.pushHistorySnapshot(page.id);
+    const num = computeNextHouseNumber(page);
+    const house: HouseObject = {
+      id: generateId('house'),
+      type: 'house',
+      x,
+      y,
+      rotation: 0,
+      scaleX: 1,
+      scaleY: 1,
+      opacity: 1,
+      visible: true,
+      locked: false,
+      houseNumber: num,
+      status: num === 1 ? 'start' : 'normal',
+      size: page.houseSettings.size,
+      numberFontSize: page.houseSettings.numberFontSize,
+      numberPosition: page.houseSettings.numberPosition,
+      strokeColor: '#b87344',
+      fillColor: '#fff8f1',
+    };
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) => {
+          if (p.id !== s.project.activePageId) return p;
+          const nextPage: MapPage = {
+            ...p,
+            objects: [...p.objects, house],
+            houseSettings: { ...p.houseSettings, nextNumber: num + 1 },
+          };
+          if (isSmartFootprintEnabled(nextPage)) {
+            const reconciled = reconcileSmartFootprints(nextPage);
+            return {
+              ...nextPage,
+              objects: reconciled.objects,
+              suppressedFootprints: reconciled.suppressedFootprints,
+            };
+          }
+          return nextPage;
+        }),
+      },
+    }));
+    scheduleSave(get);
+    return house;
+  },
+
+  addObject: (obj, recordHistory = true) => {
+    const state = get();
+    if (recordHistory) state.pushHistorySnapshot();
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) =>
+          p.id === s.project.activePageId ? { ...p, objects: [...p.objects, obj] } : p
+        ),
+      },
+    }));
+    scheduleSave(get);
+  },
+
+  updateObject: (id, patch, recordHistory = false) => {
+    const state = get();
+    if (recordHistory) state.pushHistorySnapshot();
+    const geomKeys = ['x', 'y', 'points', 'rotation', 'scaleX', 'scaleY'];
+    const houseTriggerKeys = ['x', 'y', 'size', 'houseNumber'];
+    const hasGeomChange = geomKeys.some((k) => k in patch);
+    const hasHouseTriggerChange = houseTriggerKeys.some((k) => k in patch);
+
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) => {
+          if (p.id !== s.project.activePageId) return p;
+          let movedHouse = false;
+          const nextObjects = p.objects.map((o) => {
+            if (o.id !== id) return o;
+            if (o.type === 'house' && hasHouseTriggerChange) {
+              movedHouse = true;
+            }
+            const extraPatch =
+              isSmartFootprintLine(o) && hasGeomChange && !('userAdjusted' in patch)
+                ? { userAdjusted: true }
+                : {};
+            return { ...o, ...patch, ...extraPatch } as MapObject;
+          });
+          const nextPage: MapPage = { ...p, objects: nextObjects };
+          if (movedHouse && isSmartFootprintEnabled(nextPage)) {
+            const reconciled = reconcileSmartFootprints(nextPage, new Set([id]));
+            return {
+              ...nextPage,
+              objects: reconciled.objects,
+              suppressedFootprints: reconciled.suppressedFootprints,
+            };
+          }
+          return nextPage;
+        }),
+      },
+    }));
+    scheduleSave(get);
+  },
+
+  updateObjectsBatch: (updates, recordHistory = false) => {
+    const state = get();
+    if (recordHistory) state.pushHistorySnapshot();
+    const map = new Map(updates.map((u) => [u.id, u.patch]));
+    const houseTriggerKeys = ['x', 'y', 'size', 'houseNumber'];
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) => {
+          if (p.id !== s.project.activePageId) return p;
+          const movedHouseIds = new Set<string>();
+          const nextObjects = p.objects.map((o) => {
+            const patch = map.get(o.id);
+            if (!patch) return o;
+            if (o.type === 'house' && houseTriggerKeys.some((k) => k in patch)) {
+              movedHouseIds.add(o.id);
+            }
+            return { ...o, ...patch } as MapObject;
+          });
+          const nextPage: MapPage = { ...p, objects: nextObjects };
+          if (movedHouseIds.size > 0 && isSmartFootprintEnabled(nextPage)) {
+            const reconciled = reconcileSmartFootprints(nextPage, movedHouseIds);
+            return {
+              ...nextPage,
+              objects: reconciled.objects,
+              suppressedFootprints: reconciled.suppressedFootprints,
+            };
+          }
+          return nextPage;
+        }),
+      },
+    }));
+    scheduleSave(get);
+  },
+
+  setHouseStatus: (id, status) => {
+    get().updateObject(id, { status }, true);
+  },
+
+  renumberAllHouses: () => {
+    const state = get();
+    const page = getActivePage(state.project);
+    const houses = page.objects.filter((o): o is HouseObject => o.type === 'house');
+    if (houses.length === 0) return;
+
+    state.pushHistorySnapshot(page.id);
+    const sorted = [...houses].sort((a, b) => a.houseNumber - b.houseNumber);
+    const numberMap = new Map<string, number>();
+    let current = Math.max(1, page.houseSettings.startNumber);
+    for (const h of sorted) {
+      numberMap.set(h.id, current);
+      current += 1;
+    }
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) => {
+          if (p.id !== s.project.activePageId) return p;
+          const nextPage: MapPage = {
+            ...p,
+            houseSettings: { ...p.houseSettings, nextNumber: current },
+            objects: p.objects.map((o) => {
+              if (o.type === 'house' && numberMap.has(o.id)) {
+                const newNum = numberMap.get(o.id)!;
+                const nextStatus =
+                  newNum === 1 && o.status === 'normal' ? 'start' : o.status;
+                return { ...o, houseNumber: newNum, status: nextStatus };
+              }
+              return o;
+            }),
+          };
+          if (isSmartFootprintEnabled(nextPage)) {
+            const allHouseIds = new Set(numberMap.keys());
+            const reconciled = reconcileSmartFootprints(nextPage, allHouseIds);
+            return {
+              ...nextPage,
+              objects: reconciled.objects,
+              suppressedFootprints: reconciled.suppressedFootprints,
+            };
+          }
+          return nextPage;
+        }),
+      },
+    }));
+    scheduleSave(get);
+    get().showToast(`Renumbered ${sorted.length} houses (${page.houseSettings.startNumber}–${current - 1})`);
+  },
+
+  deleteSelected: () => {
+    const state = get();
+    if (state.selectedIds.length === 0) return;
+    const idSet = new Set(state.selectedIds);
+    state.pushHistorySnapshot();
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) => {
+          if (p.id !== s.project.activePageId) return p;
+          const extraSuppressed: string[] = [];
+          let deletedHouse = false;
+          const remaining = p.objects.filter((o) => {
+            if (!idSet.has(o.id) || o.locked) return true;
+            if (isSmartFootprintLine(o) && o.fromHouseId && o.toHouseId) {
+              extraSuppressed.push(footprintPairKey(o.fromHouseId, o.toHouseId));
+            }
+            if (o.type === 'house') deletedHouse = true;
+            return false;
+          });
+          const nextSuppressed =
+            extraSuppressed.length > 0
+              ? Array.from(new Set([...(p.suppressedFootprints || []), ...extraSuppressed]))
+              : p.suppressedFootprints;
+          const nextPage: MapPage = {
+            ...p,
+            objects: remaining,
+            suppressedFootprints: nextSuppressed,
+          };
+          if (deletedHouse && isSmartFootprintEnabled(nextPage)) {
+            const reconciled = reconcileSmartFootprints(nextPage);
+            return {
+              ...nextPage,
+              objects: reconciled.objects,
+              suppressedFootprints: reconciled.suppressedFootprints,
+            };
+          }
+          return nextPage;
+        }),
+      },
+      selectedIds: [],
+      editingTextId: null,
+    }));
+    scheduleSave(get);
+  },
+
+  deleteById: (id) => {
+    const state = get();
+    state.pushHistorySnapshot();
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) => {
+          if (p.id !== s.project.activePageId) return p;
+          const target = p.objects.find((o) => o.id === id);
+          const extraSuppressed =
+            target && isSmartFootprintLine(target) && target.fromHouseId && target.toHouseId
+              ? [footprintPairKey(target.fromHouseId, target.toHouseId)]
+              : [];
+          const nextSuppressed =
+            extraSuppressed.length > 0
+              ? Array.from(new Set([...(p.suppressedFootprints || []), ...extraSuppressed]))
+              : p.suppressedFootprints;
+          const nextPage: MapPage = {
+            ...p,
+            objects: p.objects.filter((o) => o.id !== id),
+            suppressedFootprints: nextSuppressed,
+          };
+          if (target?.type === 'house' && isSmartFootprintEnabled(nextPage)) {
+            const reconciled = reconcileSmartFootprints(nextPage);
+            return {
+              ...nextPage,
+              objects: reconciled.objects,
+              suppressedFootprints: reconciled.suppressedFootprints,
+            };
+          }
+          return nextPage;
+        }),
+      },
+      selectedIds: state.selectedIds.filter((x) => x !== id),
+      editingTextId: state.editingTextId === id ? null : state.editingTextId,
+    }));
+    scheduleSave(get);
+  },
+
+  duplicateSelected: () => {
+    const state = get();
+    if (state.selectedIds.length === 0) return;
+    const page = getActivePage(state.project);
+    const idSet = new Set(state.selectedIds);
+    const targets = page.objects.filter((o) => idSet.has(o.id));
+    if (targets.length === 0) return;
+
+    state.pushHistorySnapshot(page.id);
+    const usedNumbers = new Set<number>(
+      page.objects.filter((o): o is HouseObject => o.type === 'house').map((h) => h.houseNumber)
+    );
+    let maxNum = Math.max(
+      page.houseSettings.startNumber - 1,
+      ...Array.from(usedNumbers)
+    );
+
+    const copies: MapObject[] = targets.map((orig) => {
+      const cloned = JSON.parse(JSON.stringify(orig)) as MapObject;
+      cloned.id = generateId(cloned.type);
+      cloned.x += 18;
+      cloned.y += 18;
+      cloned.locked = false;
+      if (cloned.type === 'house') {
+        maxNum += 1;
+        while (usedNumbers.has(maxNum)) maxNum += 1;
+        cloned.houseNumber = maxNum;
+        usedNumbers.add(maxNum);
+      }
+      return cloned;
+    });
+
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) =>
+          p.id === s.project.activePageId
+            ? {
+                ...p,
+                objects: [...p.objects, ...copies],
+                houseSettings: {
+                  ...p.houseSettings,
+                  nextNumber: Math.max(p.houseSettings.nextNumber, maxNum + 1),
+                },
+              }
+            : p
+        ),
+      },
+      selectedIds: copies.map((c) => c.id),
+    }));
+    scheduleSave(get);
+  },
+
+  duplicateById: (id) => {
+    set({ selectedIds: [id] });
+    get().duplicateSelected();
+  },
+
+  copySelected: () => {
+    const state = get();
+    const page = getActivePage(state.project);
+    const idSet = new Set(state.selectedIds);
+    const items = page.objects.filter((o) => idSet.has(o.id));
+    if (items.length > 0) {
+      set({ clipboard: cloneObjects(items) });
+      get().showToast(`Copied ${items.length} item${items.length > 1 ? 's' : ''}`);
+    }
+  },
+
+  pasteClipboard: () => {
+    const state = get();
+    if (state.clipboard.length === 0) return;
+    const page = getActivePage(state.project);
+    state.pushHistorySnapshot(page.id);
+    const usedNumbers = new Set<number>(
+      page.objects.filter((o): o is HouseObject => o.type === 'house').map((h) => h.houseNumber)
+    );
+    let maxNum = Math.max(
+      page.houseSettings.startNumber - 1,
+      ...Array.from(usedNumbers)
+    );
+
+    const copies = cloneObjects(state.clipboard).map((o) => {
+      o.id = generateId(o.type);
+      o.x += 22;
+      o.y += 22;
+      o.locked = false;
+      if (o.type === 'house') {
+        maxNum += 1;
+        while (usedNumbers.has(maxNum)) maxNum += 1;
+        o.houseNumber = maxNum;
+        usedNumbers.add(maxNum);
+      }
+      return o;
+    });
+
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) =>
+          p.id === s.project.activePageId
+            ? {
+                ...p,
+                objects: [...p.objects, ...copies],
+                houseSettings: {
+                  ...p.houseSettings,
+                  nextNumber: Math.max(p.houseSettings.nextNumber, maxNum + 1),
+                },
+              }
+            : p
+        ),
+      },
+      selectedIds: copies.map((c) => c.id),
+    }));
+    scheduleSave(get);
+  },
+
+  bringForward: (id) => {
+    const state = get();
+    const targetId = id || state.selectedIds[0];
+    if (!targetId) return;
+    const page = getActivePage(state.project);
+    const idx = page.objects.findIndex((o) => o.id === targetId);
+    if (idx === -1 || idx >= page.objects.length - 1) return;
+    state.pushHistorySnapshot(page.id);
+    const objects = [...page.objects];
+    [objects[idx], objects[idx + 1]] = [objects[idx + 1], objects[idx]];
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) =>
+          p.id === s.project.activePageId ? { ...p, objects } : p
+        ),
+      },
+    }));
+    scheduleSave(get);
+  },
+
+  sendBackward: (id) => {
+    const state = get();
+    const targetId = id || state.selectedIds[0];
+    if (!targetId) return;
+    const page = getActivePage(state.project);
+    const idx = page.objects.findIndex((o) => o.id === targetId);
+    if (idx <= 0) return;
+    state.pushHistorySnapshot(page.id);
+    const objects = [...page.objects];
+    [objects[idx], objects[idx - 1]] = [objects[idx - 1], objects[idx]];
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) =>
+          p.id === s.project.activePageId ? { ...p, objects } : p
+        ),
+      },
+    }));
+    scheduleSave(get);
+  },
+
+  bringToFront: (id) => {
+    const state = get();
+    const targetId = id || state.selectedIds[0];
+    if (!targetId) return;
+    const page = getActivePage(state.project);
+    const idx = page.objects.findIndex((o) => o.id === targetId);
+    if (idx === -1 || idx === page.objects.length - 1) return;
+    state.pushHistorySnapshot(page.id);
+    const objects = [...page.objects];
+    const [item] = objects.splice(idx, 1);
+    objects.push(item);
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) =>
+          p.id === s.project.activePageId ? { ...p, objects } : p
+        ),
+      },
+    }));
+    scheduleSave(get);
+  },
+
+  sendToBack: (id) => {
+    const state = get();
+    const targetId = id || state.selectedIds[0];
+    if (!targetId) return;
+    const page = getActivePage(state.project);
+    const idx = page.objects.findIndex((o) => o.id === targetId);
+    if (idx <= 0) return;
+    state.pushHistorySnapshot(page.id);
+    const objects = [...page.objects];
+    const [item] = objects.splice(idx, 1);
+    objects.unshift(item);
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) =>
+          p.id === s.project.activePageId ? { ...p, objects } : p
+        ),
+      },
+    }));
+    scheduleSave(get);
+  },
+
+  toggleObjectLock: (id) => {
+    const page = getActivePage(get().project);
+    const obj = page.objects.find((o) => o.id === id);
+    if (!obj) return;
+    get().updateObject(id, { locked: !obj.locked }, true);
+  },
+
+  toggleObjectVisible: (id) => {
+    const page = getActivePage(get().project);
+    const obj = page.objects.find((o) => o.id === id);
+    if (!obj) return;
+    get().updateObject(id, { visible: !obj.visible }, true);
+  },
+
+  reorderObject: (id, direction) => {
+    if (direction === 'up') get().bringForward(id);
+    else get().sendBackward(id);
+  },
+
+  toggleLayerGroupVisible: (groupId) => {
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) => {
+          if (p.id !== s.project.activePageId) return p;
+          const prev = getLayerGroupState(p, groupId);
+          return {
+            ...p,
+            layerState: {
+              ...p.layerState,
+              [groupId]: { ...prev, visible: !prev.visible },
+            },
+          };
+        }),
+      },
+    }));
+    scheduleSave(get);
+  },
+
+  toggleLayerGroupLock: (groupId) => {
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) => {
+          if (p.id !== s.project.activePageId) return p;
+          const prev = getLayerGroupState(p, groupId);
+          return {
+            ...p,
+            layerState: {
+              ...p.layerState,
+              [groupId]: { ...prev, locked: !prev.locked },
+            },
+          };
+        }),
+      },
+    }));
+    scheduleSave(get);
+  },
+
+  moveLayerGroup: (groupId, direction) => {
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) => {
+          if (p.id !== s.project.activePageId) return p;
+          const order = getPageLayerOrder(p);
+          const idx = order.indexOf(groupId);
+          if (idx === -1) return p;
+          const targetIdx = direction === 'up' ? idx + 1 : idx - 1;
+          if (targetIdx < 0 || targetIdx >= order.length) return p;
+          const next = [...order];
+          [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
+          return { ...p, layerOrder: next };
+        }),
+      },
+    }));
+    scheduleSave(get);
+  },
+
+  importSvgPage: (page, asNewPage = true) => {
+    const state = get();
+    const newPage: MapPage = {
+      ...page,
+      id: generateId('page'),
+      name: page.name || `Page-${state.project.pages.length + 1}`,
+      layerOrder: page.layerOrder ? [...page.layerOrder] : [...DEFAULT_LAYER_ORDER],
+      objects: page.objects.map((o) => ({ ...o, id: generateId(o.type) })),
+    };
+
+    if (asNewPage) {
+      set({
+        project: {
+          ...state.project,
+          pages: [...state.project.pages, newPage],
+          activePageId: newPage.id,
+          updatedAt: Date.now(),
+        },
+        selectedIds: [],
+        editingTextId: null,
+        editingTemplateField: null,
+      });
+    } else {
+      state.pushHistorySnapshot();
+      set({
+        project: {
+          ...state.project,
+          pages: state.project.pages.map((p) =>
+            p.id === state.project.activePageId
+              ? {
+                  ...newPage,
+                  id: p.id,
+                }
+              : p
+          ),
+          updatedAt: Date.now(),
+        },
+        selectedIds: [],
+        editingTextId: null,
+        editingTemplateField: null,
+      });
+    }
+    scheduleSave(get);
+  },
+}));
+
+export { MAP_SWATCHES, SYMBOL_LIBRARY, computeNextHouseNumber };
+export type { LineObject };

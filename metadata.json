@@ -1,0 +1,6 @@
+{
+  "name": "RouteMap Maker",
+  "description": "Fast, offline-first A4 Landscape vector route map editor for Pakistan Polio Microplanning teams with permanent template, continuous tool placement, Urdu/English text, automatic house numbering, and PDF/PNG export.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

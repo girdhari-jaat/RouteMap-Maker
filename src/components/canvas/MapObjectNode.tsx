@@ -1,0 +1,526 @@
+import React, { useRef } from 'react';
+import Konva from 'konva';
+import {
+  Arrow,
+  Circle,
+  Ellipse,
+  Group,
+  Line,
+  Rect,
+  Text,
+} from 'react-konva';
+import { getDashArray } from '../../constants/template';
+import {
+  HouseObject,
+  LineObject,
+  MapObject,
+  ShapeObject,
+  SymbolObject,
+  TextObject,
+} from '../../types/map';
+import { getHouseStatusColors, KonvaSymbolGraphic } from './KonvaSymbolNode';
+
+interface MapObjectNodeProps {
+  obj: MapObject;
+  isSelected: boolean;
+  isSingleSelected: boolean;
+  isSelectMode: boolean;
+  isEditingText: boolean;
+  onSelect: (id: string, additive: boolean) => void;
+  onDoubleInteract: (obj: MapObject) => void;
+  onDragStart: (obj: MapObject, e: Konva.KonvaEventObject<DragEvent>) => void;
+  onDragMove: (obj: MapObject, e: Konva.KonvaEventObject<DragEvent>) => void;
+  onDragEnd: (obj: MapObject, e: Konva.KonvaEventObject<DragEvent>) => void;
+  onTransformEnd: (obj: MapObject, node: Konva.Node) => void;
+  onContextMenu: (obj: MapObject, clientX: number, clientY: number) => void;
+  onVertexDrag: (id: string, vertexIndex: number, x: number, y: number, commit: boolean) => void;
+  onDeleteFootprint?: (obj: LineObject) => void;
+}
+
+export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
+  ({
+    obj,
+    isSelected,
+    isSingleSelected,
+    isSelectMode,
+    isEditingText,
+    onSelect,
+    onDoubleInteract,
+    onDragStart,
+    onDragMove,
+    onDragEnd,
+    onTransformEnd,
+    onContextMenu,
+    onVertexDrag,
+    onDeleteFootprint,
+  }) => {
+    const longPressTimer = useRef<number | null>(null);
+    const touchStartPos = useRef<{ x: number; y: number } | null>(null);
+    const longPressTriggered = useRef<boolean>(false);
+
+    if (!obj.visible) return null;
+
+    const isFootprint = obj.type === 'line' && obj.lineKind === 'footprint';
+
+    const clearLongPress = () => {
+      if (longPressTimer.current !== null) {
+        window.clearTimeout(longPressTimer.current);
+        longPressTimer.current = null;
+      }
+      touchStartPos.current = null;
+    };
+
+    const startLongPress = (clientX: number, clientY: number, delayMs: number) => {
+      touchStartPos.current = { x: clientX, y: clientY };
+      longPressTriggered.current = false;
+      clearLongPress();
+      longPressTimer.current = window.setTimeout(() => {
+        longPressTimer.current = null;
+        longPressTriggered.current = true;
+        if (isFootprint && !obj.locked && onDeleteFootprint) {
+          onDeleteFootprint(obj as LineObject);
+        } else {
+          onContextMenu(obj, clientX, clientY);
+        }
+      }, delayMs);
+    };
+
+    const handlePointerDown = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
+      const evt = e.evt;
+      if ('button' in evt && evt.button === 2) {
+        return;
+      }
+      if ('touches' in evt && evt.touches.length === 1) {
+        const t = evt.touches[0];
+        startLongPress(t.clientX, t.clientY, 520);
+      } else if (isFootprint && !obj.locked && 'button' in evt && evt.button === 0) {
+        startLongPress(evt.clientX, evt.clientY, 560);
+      }
+    };
+
+    const handlePointerMove = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
+      if (!touchStartPos.current) return;
+      const evt = e.evt;
+      let cx: number | null = null;
+      let cy: number | null = null;
+      if ('touches' in evt) {
+        if (evt.touches.length === 1) {
+          cx = evt.touches[0].clientX;
+          cy = evt.touches[0].clientY;
+        } else {
+          clearLongPress();
+          return;
+        }
+      } else {
+        cx = evt.clientX;
+        cy = evt.clientY;
+      }
+      const dx = Math.abs(cx - touchStartPos.current.x);
+      const dy = Math.abs(cy - touchStartPos.current.y);
+      if (dx > 7 || dy > 7) {
+        clearLongPress();
+      }
+    };
+
+    const handleClick = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
+      const wasLongPress = longPressTriggered.current;
+      longPressTriggered.current = false;
+      clearLongPress();
+      if (wasLongPress) {
+        e.cancelBubble = true;
+        return;
+      }
+      e.cancelBubble = true;
+      const additive = 'shiftKey' in e.evt ? e.evt.shiftKey : false;
+      onSelect(obj.id, additive);
+    };
+
+    const handleDbl = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
+      clearLongPress();
+      e.cancelBubble = true;
+      onDoubleInteract(obj);
+    };
+
+    const handleContext = (e: Konva.KonvaEventObject<PointerEvent>) => {
+      e.evt.preventDefault();
+      e.cancelBubble = true;
+      clearLongPress();
+      onContextMenu(obj, e.evt.clientX, e.evt.clientY);
+    };
+
+    const draggable = isSelectMode && !obj.locked;
+
+    const commonProps = {
+      id: obj.id,
+      name: `map-obj ${obj.id}`,
+      x: obj.x,
+      y: obj.y,
+      rotation: obj.rotation,
+      scaleX: obj.scaleX,
+      scaleY: obj.scaleY,
+      opacity: obj.opacity,
+      draggable,
+      onClick: handleClick,
+      onTap: handleClick,
+      onDblClick: handleDbl,
+      onDblTap: handleDbl,
+      onTouchStart: handlePointerDown,
+      onTouchMove: handlePointerMove,
+      onTouchEnd: clearLongPress,
+      onMouseDown: handlePointerDown,
+      onMouseMove: handlePointerMove,
+      onMouseUp: clearLongPress,
+      onMouseLeave: clearLongPress,
+      onContextMenu: handleContext,
+      onDragStart: (e: Konva.KonvaEventObject<DragEvent>) => {
+        clearLongPress();
+        onDragStart(obj, e);
+      },
+      onDragMove: (e: Konva.KonvaEventObject<DragEvent>) => onDragMove(obj, e),
+      onDragEnd: (e: Konva.KonvaEventObject<DragEvent>) => onDragEnd(obj, e),
+      onTransformEnd: (e: Konva.KonvaEventObject<Event>) => onTransformEnd(obj, e.target),
+    };
+
+    if (obj.type === 'text') {
+      const t = obj as TextObject;
+      if (isEditingText) return null;
+      const lineCount = Math.max(1, t.text.split('\n').length);
+      const isUrdu =
+        t.direction === 'rtl' || /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(t.text);
+      const estHeight = lineCount * t.fontSize * (isUrdu ? 1.8 : 1.35) + 6;
+      const textWidth = Math.max(40, t.width || 160);
+
+      return (
+        <Group {...commonProps}>
+          {t.showBackground && (
+            <Rect
+              x={-4}
+              y={-2}
+              width={textWidth + 8}
+              height={estHeight}
+              fill={t.backgroundColor || '#ffffff'}
+              cornerRadius={3}
+              opacity={0.92}
+            />
+          )}
+          <Text
+            text={t.text || ' '}
+            fontSize={t.fontSize}
+            fontFamily={
+              isUrdu && !t.fontFamily.includes('Urdu') && !t.fontFamily.includes('Arabic')
+                ? '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif'
+                : t.fontFamily
+            }
+            fontStyle={t.fontStyle}
+            fill={t.fill}
+            align={isUrdu && t.align === 'left' ? 'right' : t.align}
+            width={textWidth}
+            lineHeight={isUrdu ? 1.65 : 1.25}
+            padding={2}
+          />
+          {isSelected && (
+            <Rect
+              x={-3}
+              y={-2}
+              width={textWidth + 6}
+              height={estHeight}
+              stroke="#1d4ed8"
+              strokeWidth={1}
+              dash={[4, 3]}
+              listening={false}
+            />
+          )}
+        </Group>
+      );
+    }
+
+    if (obj.type === 'house') {
+      const h = obj as HouseObject;
+      const colors = getHouseStatusColors(h.status);
+      const stroke = h.status === 'normal' ? h.strokeColor || colors.stroke : colors.stroke;
+      const fill = h.status === 'normal' ? h.fillColor || colors.fill : colors.fill;
+      const half = h.size / 2;
+
+      let numX = -22;
+      let numY = half + 1;
+      let numW = 44;
+      let numAlign: 'center' | 'left' = 'center';
+
+      if (h.numberPosition === 'top') {
+        numY = -half - h.numberFontSize - 3;
+      } else if (h.numberPosition === 'inside') {
+        numY = -h.numberFontSize * 0.35;
+      } else if (h.numberPosition === 'right') {
+        numX = half + 3;
+        numY = -h.numberFontSize / 2;
+        numW = 42;
+        numAlign = 'left';
+      }
+
+      return (
+        <Group {...commonProps}>
+          <Circle
+            x={0}
+            y={0}
+            radius={Math.max(18, half + 5)}
+            fill="rgba(0,0,0,0.001)"
+          />
+          {isSelected && (
+            <Circle
+              x={0}
+              y={0}
+              radius={half + 5}
+              stroke="#1d4ed8"
+              strokeWidth={1.5}
+              dash={[3, 2]}
+              listening={false}
+            />
+          )}
+          <KonvaSymbolGraphic
+            kind="house_hold"
+            size={h.size}
+            strokeColor={stroke}
+            fillColor={fill}
+          />
+          {/* Status badge for special houses */}
+          {colors.badgeColor && colors.badgeText && (
+            <Group x={half - 3} y={-half + 3} listening={false}>
+              <Circle radius={6.5} fill={colors.badgeColor} />
+              <Text
+                x={-6}
+                y={-5}
+                width={12}
+                height={10}
+                text={colors.badgeText}
+                fontSize={8}
+                fontStyle="bold"
+                fontFamily="DM Sans, sans-serif"
+                fill="#ffffff"
+                align="center"
+                verticalAlign="middle"
+              />
+            </Group>
+          )}
+          {/* House Number */}
+          <Text
+            x={numX}
+            y={numY}
+            width={numW}
+            text={String(h.houseNumber)}
+            fontSize={h.numberFontSize}
+            fontStyle="bold"
+            fontFamily="IBM Plex Mono, DM Sans, sans-serif"
+            fill={h.status === 'refusal' ? '#dc2626' : '#111827'}
+            align={numAlign}
+            listening={false}
+          />
+        </Group>
+      );
+    }
+
+    if (obj.type === 'symbol') {
+      const s = obj as SymbolObject;
+      const half = s.size / 2;
+      const hasLabel = s.label && s.label.trim().length > 0;
+      const isUrdu =
+        s.labelDirection === 'rtl' ||
+        (hasLabel && /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(s.label!));
+
+      return (
+        <Group {...commonProps}>
+          <Circle
+            x={0}
+            y={0}
+            radius={Math.max(18, half + 4)}
+            fill="rgba(0,0,0,0.001)"
+          />
+          {isSelected && (
+            <Rect
+              x={-half - 4}
+              y={-half - 4}
+              width={s.size + 8}
+              height={s.size + 8}
+              stroke="#1d4ed8"
+              strokeWidth={1.2}
+              dash={[3, 2]}
+              listening={false}
+            />
+          )}
+          <KonvaSymbolGraphic
+            kind={s.symbolKind}
+            size={s.size}
+            strokeColor={s.color}
+          />
+          {hasLabel && (
+            <Text
+              x={-65}
+              y={half + 2}
+              width={130}
+              text={s.label!}
+              fontSize={s.labelFontSize || 11}
+              fontStyle="bold"
+              fontFamily={
+                isUrdu
+                  ? '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif'
+                  : '"DM Sans", sans-serif'
+              }
+              fill="#111827"
+              align="center"
+              listening={false}
+            />
+          )}
+        </Group>
+      );
+    }
+
+    if (obj.type === 'line') {
+      const l = obj as LineObject;
+      const dash = getDashArray(l.lineStyle, l.strokeWidth);
+      const hitWidth = Math.max(16, l.strokeWidth + 10);
+      const showArrow = l.arrowStart || l.arrowEnd;
+
+      const vertexHandles: React.ReactNode[] = [];
+      if (isSingleSelected && isSelectMode && !l.locked) {
+        for (let i = 0; i < l.points.length; i += 2) {
+          const vi = i / 2;
+          vertexHandles.push(
+            <Circle
+              key={vi}
+              x={l.points[i]}
+              y={l.points[i + 1]}
+              radius={6}
+              fill="#ffffff"
+              stroke="#1d4ed8"
+              strokeWidth={2}
+              draggable
+              onDragStart={(e) => {
+                e.cancelBubble = true;
+              }}
+              onDragMove={(e) => {
+                e.cancelBubble = true;
+                onVertexDrag(l.id, vi, e.target.x(), e.target.y(), false);
+              }}
+              onDragEnd={(e) => {
+                e.cancelBubble = true;
+                onVertexDrag(l.id, vi, e.target.x(), e.target.y(), true);
+              }}
+            />
+          );
+        }
+      }
+
+      return (
+        <Group {...commonProps}>
+          {showArrow ? (
+            <Arrow
+              points={l.points}
+              stroke={l.stroke}
+              fill={l.stroke}
+              strokeWidth={l.strokeWidth}
+              lineCap="round"
+              lineJoin="round"
+              dash={dash}
+              tension={l.tension}
+              pointerAtBeginning={l.arrowStart}
+              pointerAtEnding={l.arrowEnd}
+              pointerLength={Math.max(8, l.strokeWidth * 3.2)}
+              pointerWidth={Math.max(7, l.strokeWidth * 2.6)}
+              hitStrokeWidth={hitWidth}
+            />
+          ) : (
+            <Line
+              points={l.points}
+              stroke={l.stroke}
+              strokeWidth={l.strokeWidth}
+              lineCap="round"
+              lineJoin="round"
+              dash={dash}
+              tension={l.tension}
+              closed={l.closed}
+              hitStrokeWidth={hitWidth}
+            />
+          )}
+          {isSelected && (
+            <Line
+              points={l.points}
+              stroke="#1d4ed8"
+              strokeWidth={1.2}
+              dash={[4, 4]}
+              tension={l.tension}
+              closed={l.closed}
+              listening={false}
+            />
+          )}
+          {vertexHandles}
+        </Group>
+      );
+    }
+
+    if (obj.type === 'shape') {
+      const sh = obj as ShapeObject;
+      if (sh.shapeKind === 'rectangle') {
+        return (
+          <Group {...commonProps}>
+            <Rect
+              width={sh.width}
+              height={sh.height}
+              fill={sh.fill}
+              stroke={sh.stroke}
+              strokeWidth={sh.strokeWidth}
+              cornerRadius={2}
+            />
+          </Group>
+        );
+      }
+      if (sh.shapeKind === 'circle') {
+        const r = Math.max(8, Math.min(sh.width, sh.height) / 2);
+        return (
+          <Group {...commonProps}>
+            <Circle
+              x={r}
+              y={r}
+              radius={r}
+              fill={sh.fill}
+              stroke={sh.stroke}
+              strokeWidth={sh.strokeWidth}
+            />
+          </Group>
+        );
+      }
+      if (sh.shapeKind === 'ellipse') {
+        return (
+          <Group {...commonProps}>
+            <Ellipse
+              x={sh.width / 2}
+              y={sh.height / 2}
+              radiusX={Math.max(4, sh.width / 2)}
+              radiusY={Math.max(4, sh.height / 2)}
+              fill={sh.fill}
+              stroke={sh.stroke}
+              strokeWidth={sh.strokeWidth}
+            />
+          </Group>
+        );
+      }
+      if ((sh.shapeKind === 'polygon' || sh.shapeKind === 'freehand') && sh.points) {
+        return (
+          <Group {...commonProps}>
+            <Line
+              points={sh.points}
+              fill={sh.closed ? sh.fill : undefined}
+              stroke={sh.stroke}
+              strokeWidth={sh.strokeWidth}
+              closed={sh.closed}
+              lineCap="round"
+              lineJoin="round"
+              tension={sh.shapeKind === 'polygon' ? 0.3 : 0.25}
+              hitStrokeWidth={12}
+            />
+          </Group>
+        );
+      }
+    }
+
+    return null;
+  }
+);

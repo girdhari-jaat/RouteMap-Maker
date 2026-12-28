@@ -1,0 +1,656 @@
+import React from 'react';
+import { Circle, Group, Line, Path, Rect, Text } from 'react-konva';
+import {
+  DEFAULT_TEMPLATE_OFFSETS,
+  DIRECTION_OPTIONS,
+  HEADER_PANEL_SIZE,
+  INFO_PANEL_SIZE,
+  LEGEND_ITEMS,
+  LEGEND_PANEL_SIZE,
+  LINE_PRESETS,
+  PAGE_HEIGHT,
+  PAGE_MARGIN,
+  PAGE_WIDTH,
+  TEMPLATE_COLORS,
+} from '../../constants/template';
+import {
+  ActiveTemplateEdit,
+  MapDirection,
+  TemplateFields,
+  TemplateOffsets,
+} from '../../types/map';
+import { CompassGraphic, KonvaSymbolGraphic } from './KonvaSymbolNode';
+
+interface MasterTemplateLayerProps {
+  fields: TemplateFields;
+  autoHouseCount: number;
+  offsets?: Partial<TemplateOffsets>;
+  unlocked: boolean;
+  onEditField: (edit: ActiveTemplateEdit) => void;
+  onOffsetChange: (key: keyof TemplateOffsets, x: number, y: number) => void;
+  isExporting?: boolean;
+}
+
+export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.memo(
+  ({
+    fields,
+    autoHouseCount,
+    offsets,
+    unlocked,
+    onEditField,
+    onOffsetChange,
+    isExporting = false,
+  }) => {
+    const infoPos = offsets?.infoPanel || DEFAULT_TEMPLATE_OFFSETS.infoPanel;
+    const compassPos = offsets?.compass || DEFAULT_TEMPLATE_OFFSETS.compass;
+    const legendPos = offsets?.legend || DEFAULT_TEMPLATE_OFFSETS.legend;
+    const headerPos = offsets?.header || DEFAULT_TEMPLATE_OFFSETS.header;
+
+    const displayedHouses =
+      fields.housesOverride.trim() !== ''
+        ? fields.housesOverride
+        : String(autoHouseCount);
+
+    const rowData: Array<{
+      key: keyof TemplateFields;
+      label: string;
+      value: string;
+      placeholder?: string;
+    }> = [
+      { key: 'uc', label: 'U.C', value: fields.uc, placeholder: 'Union Council' },
+      { key: 'aic', label: 'AIC', value: fields.aic, placeholder: '' },
+      { key: 'teamNo', label: 'Team No:', value: fields.teamNo, placeholder: '' },
+      { key: 'dayNo', label: 'Day No:', value: fields.dayNo, placeholder: '' },
+      {
+        key: 'housesOverride',
+        label: 'Houses #:',
+        value: displayedHouses,
+        placeholder: '',
+      },
+      { key: 'schM', label: 'Sch:/M #:', value: fields.schM, placeholder: '' },
+    ];
+
+    const triggerEdit = (
+      field: keyof TemplateFields,
+      label: string,
+      x: number,
+      y: number,
+      w: number,
+      h: number
+    ) => {
+      if (isExporting) return;
+      onEditField({ field, label, rect: { x, y, w, h } });
+    };
+
+    const rowHeight = 26;
+    const legendRowHeight = 23.8;
+
+    return (
+      <Group name="master-template">
+        {/* Crisp white A4 Landscape sheet */}
+        <Rect
+          x={0}
+          y={0}
+          width={PAGE_WIDTH}
+          height={PAGE_HEIGHT}
+          fill="#ffffff"
+          listening={false}
+        />
+
+        {/* Thin purple/pink outer border (Reference 3) */}
+        <Rect
+          x={PAGE_MARGIN}
+          y={PAGE_MARGIN}
+          width={PAGE_WIDTH - PAGE_MARGIN * 2}
+          height={PAGE_HEIGHT - PAGE_MARGIN * 2}
+          stroke={TEMPLATE_COLORS.outerBorder}
+          strokeWidth={2}
+          fill="transparent"
+          listening={false}
+        />
+
+        {/* ============ A. LEFT INFORMATION PANEL ============ */}
+        <Group
+          x={infoPos.x}
+          y={infoPos.y}
+          draggable={unlocked && !isExporting}
+          onDragEnd={(e) => onOffsetChange('infoPanel', e.target.x(), e.target.y())}
+        >
+          <Rect
+            x={0}
+            y={0}
+            width={INFO_PANEL_SIZE.width}
+            height={INFO_PANEL_SIZE.height}
+            fill="#ffffff"
+            stroke={unlocked ? '#ea7a1f' : TEMPLATE_COLORS.panelBorder}
+            strokeWidth={unlocked ? 2.2 : 1.8}
+            dash={unlocked ? [5, 3] : []}
+          />
+
+          {/* Title */}
+          <Text
+            x={4}
+            y={6}
+            width={INFO_PANEL_SIZE.width - 8}
+            height={22}
+            text="Polio Team Route Map"
+            fontSize={13.5}
+            fontStyle="bold"
+            fontFamily="DM Sans, sans-serif"
+            fill={TEMPLATE_COLORS.titleBlue}
+            align="center"
+            verticalAlign="middle"
+            listening={false}
+          />
+
+          <Line
+            points={[0, 30, INFO_PANEL_SIZE.width, 30]}
+            stroke={TEMPLATE_COLORS.panelBorder}
+            strokeWidth={0.8}
+            opacity={0.3}
+            listening={false}
+          />
+
+          {/* Editable field rows */}
+          {rowData.map((row, idx) => {
+            const ry = 32 + idx * rowHeight;
+            const isUc = row.key === 'uc';
+            return (
+              <Group
+                key={row.key}
+                onClick={(e) => {
+                  e.cancelBubble = true;
+                  triggerEdit(
+                    row.key,
+                    row.label,
+                    infoPos.x + 6,
+                    infoPos.y + ry,
+                    INFO_PANEL_SIZE.width - 12,
+                    rowHeight
+                  );
+                }}
+                onTap={(e) => {
+                  e.cancelBubble = true;
+                  triggerEdit(
+                    row.key,
+                    row.label,
+                    infoPos.x + 6,
+                    infoPos.y + ry,
+                    INFO_PANEL_SIZE.width - 12,
+                    rowHeight
+                  );
+                }}
+              >
+                {/* Invisible hit box for easy tap/click */}
+                <Rect
+                  x={2}
+                  y={ry}
+                  width={INFO_PANEL_SIZE.width - 4}
+                  height={rowHeight}
+                  fill="rgba(255,255,255,0.01)"
+                />
+                {!isUc ? (
+                  <>
+                    <Text
+                      x={8}
+                      y={ry}
+                      width={74}
+                      height={rowHeight}
+                      text={row.label}
+                      fontSize={12.5}
+                      fontFamily="DM Sans, sans-serif"
+                      fontStyle="normal"
+                      fill="#111827"
+                      verticalAlign="middle"
+                      listening={false}
+                    />
+                    <Text
+                      x={78}
+                      y={ry}
+                      width={INFO_PANEL_SIZE.width - 84}
+                      height={rowHeight}
+                      text={row.value}
+                      fontSize={12.5}
+                      fontStyle="bold"
+                      fontFamily={
+                        row.key === 'housesOverride'
+                          ? 'IBM Plex Mono, monospace'
+                          : 'DM Sans, Noto Sans Arabic, sans-serif'
+                      }
+                      fill={TEMPLATE_COLORS.titleBlue}
+                      verticalAlign="middle"
+                      ellipsis
+                      wrap="none"
+                      listening={false}
+                    />
+                  </>
+                ) : (
+                  <Text
+                    x={8}
+                    y={ry}
+                    width={INFO_PANEL_SIZE.width - 14}
+                    height={rowHeight}
+                    text={row.value ? `U.C ${row.value}` : 'U.C:'}
+                    fontSize={12.5}
+                    fontStyle="normal"
+                    fontFamily="DM Sans, Noto Sans Arabic, sans-serif"
+                    fill={row.value ? TEMPLATE_COLORS.titleBlue : '#475569'}
+                    verticalAlign="middle"
+                    ellipsis
+                    wrap="none"
+                    listening={false}
+                  />
+                )}
+              </Group>
+            );
+          })}
+        </Group>
+
+        {/* ============ B. COMPASS ============ */}
+        <Group
+          x={compassPos.x}
+          y={compassPos.y}
+          draggable={unlocked && !isExporting}
+          onDragEnd={(e) => onOffsetChange('compass', e.target.x(), e.target.y())}
+        >
+          {unlocked && (
+            <Rect
+              x={-68}
+              y={-64}
+              width={136}
+              height={128}
+              stroke="#ea7a1f"
+              strokeWidth={1.6}
+              dash={[5, 3]}
+              fill="rgba(234,122,31,0.04)"
+            />
+          )}
+          <CompassGraphic size={112} />
+        </Group>
+
+        {/* ============ C. PERMANENT LEGEND (18 Items) ============ */}
+        <Group
+          x={legendPos.x}
+          y={legendPos.y}
+          draggable={unlocked && !isExporting}
+          onDragEnd={(e) => onOffsetChange('legend', e.target.x(), e.target.y())}
+        >
+          <Rect
+            x={0}
+            y={0}
+            width={LEGEND_PANEL_SIZE.width}
+            height={LEGEND_PANEL_SIZE.height}
+            fill="#ffffff"
+            stroke={unlocked ? '#ea7a1f' : TEMPLATE_COLORS.panelBorder}
+            strokeWidth={unlocked ? 2.2 : 1.8}
+            dash={unlocked ? [5, 3] : []}
+            listening={false}
+          />
+
+          {LEGEND_ITEMS.map((item, idx) => {
+            const cy = 19 + idx * legendRowHeight;
+            return (
+              <Group key={item.id} listening={false}>
+                {item.kind === 'line' && item.lineKind && (() => {
+                  const preset = LINE_PRESETS[item.lineKind];
+                  return (
+                    <Group>
+                      <Line
+                        points={[10, cy, preset.arrowEnd ? 49 : 56, cy]}
+                        stroke={preset.stroke}
+                        strokeWidth={Math.min(7, preset.strokeWidth)}
+                        lineCap="round"
+                        dash={preset.dash}
+                      />
+                      {preset.arrowEnd && (
+                        <Path
+                          data={`M 47 ${cy - 4} L 56 ${cy} L 47 ${cy + 4} Z`}
+                          fill={preset.stroke}
+                        />
+                      )}
+                    </Group>
+                  );
+                })()}
+
+                {item.kind === 'symbol' && item.symbolKind && (
+                  <Group x={32} y={cy}>
+                    <KonvaSymbolGraphic kind={item.symbolKind} size={22} />
+                  </Group>
+                )}
+
+                <Text
+                  x={64}
+                  y={cy - 10}
+                  width={LEGEND_PANEL_SIZE.width - 68}
+                  height={20}
+                  text={item.label}
+                  fontSize={11.5}
+                  fontStyle="bold"
+                  fontFamily="DM Sans, sans-serif"
+                  fill="#111827"
+                  verticalAlign="middle"
+                  wrap="none"
+                  ellipsis
+                />
+              </Group>
+            );
+          })}
+        </Group>
+
+        {/* ============ D. TOP HEADER STRIP ============ */}
+        <Group
+          x={headerPos.x}
+          y={headerPos.y}
+          draggable={unlocked && !isExporting}
+          onDragEnd={(e) => onOffsetChange('header', e.target.x(), e.target.y())}
+        >
+          {unlocked && (
+            <Rect
+              x={0}
+              y={0}
+              width={HEADER_PANEL_SIZE.width}
+              height={HEADER_PANEL_SIZE.height}
+              stroke="#ea7a1f"
+              strokeWidth={1.6}
+              dash={[5, 3]}
+              fill="rgba(234,122,31,0.04)"
+            />
+          )}
+
+          {/* Village Name */}
+          <Group
+            onClick={(e) => {
+              e.cancelBubble = true;
+              triggerEdit('villageName', 'Village Name', headerPos.x + 62, headerPos.y + 4, 240, 32);
+            }}
+            onTap={(e) => {
+              e.cancelBubble = true;
+              triggerEdit('villageName', 'Village Name', headerPos.x + 62, headerPos.y + 4, 240, 32);
+            }}
+          >
+            <Rect x={2} y={2} width={300} height={36} fill="rgba(255,255,255,0.01)" />
+            <Text
+              x={4}
+              y={4}
+              height={32}
+              text="Village"
+              fontSize={15}
+              fontStyle="bold"
+              fontFamily="DM Sans, sans-serif"
+              fill="#111827"
+              verticalAlign="middle"
+              listening={false}
+            />
+            <Text
+              x={64}
+              y={4}
+              width={236}
+              height={32}
+              text={fields.villageName}
+              fontSize={15}
+              fontStyle="bold"
+              fontFamily="DM Sans, Noto Nastaliq Urdu, Noto Sans Arabic, sans-serif"
+              fill={TEMPLATE_COLORS.titleBlue}
+              verticalAlign="middle"
+              ellipsis
+              wrap="none"
+              listening={false}
+            />
+            {!fields.villageName && !isExporting && (
+              <Line
+                points={[64, 29, 270, 29]}
+                stroke="#cbd5e1"
+                strokeWidth={1}
+                dash={[3, 3]}
+                listening={false}
+              />
+            )}
+          </Group>
+
+          {/* 1st House + Blue arrow circle + Pentagon label box */}
+          <Group
+            x={308}
+            y={0}
+            onClick={(e) => {
+              e.cancelBubble = true;
+              triggerEdit(
+                'firstHouseLabel',
+                '1st House',
+                headerPos.x + 415,
+                headerPos.y + 5,
+                195,
+                30
+              );
+            }}
+            onTap={(e) => {
+              e.cancelBubble = true;
+              triggerEdit(
+                'firstHouseLabel',
+                '1st House',
+                headerPos.x + 415,
+                headerPos.y + 5,
+                195,
+                30
+              );
+            }}
+          >
+            <Text
+              x={0}
+              y={4}
+              height={32}
+              text="1st House"
+              fontSize={14}
+              fontStyle="bold"
+              fontFamily="DM Sans, sans-serif"
+              fill="#111827"
+              verticalAlign="middle"
+              listening={false}
+            />
+            <Group x={88} y={20}>
+              <KonvaSymbolGraphic kind="start_house" size={28} />
+            </Group>
+            {/* White pentagon arrow banner from Reference 3 */}
+            <Path
+              data="M 106 7 L 282 7 L 302 20 L 282 33 L 106 33 Z"
+              fill="#ffffff"
+              stroke="#cbd5e1"
+              strokeWidth={1}
+            />
+            <Text
+              x={112}
+              y={8}
+              width={170}
+              height={24}
+              text={fields.firstHouseLabel}
+              fontSize={12.5}
+              fontStyle="bold"
+              fontFamily="DM Sans, Noto Sans Arabic, sans-serif"
+              fill="#1129c6"
+              verticalAlign="middle"
+              ellipsis
+              wrap="none"
+              listening={false}
+            />
+          </Group>
+
+          {/* End House/CVS + Red 'U' circle + label + purple CVS icon */}
+          <Group
+            x={626}
+            y={0}
+            onClick={(e) => {
+              e.cancelBubble = true;
+              triggerEdit(
+                'endHouseLabel',
+                'End House / CVS',
+                headerPos.x + 766,
+                headerPos.y + 5,
+                136,
+                30
+              );
+            }}
+            onTap={(e) => {
+              e.cancelBubble = true;
+              triggerEdit(
+                'endHouseLabel',
+                'End House / CVS',
+                headerPos.x + 766,
+                headerPos.y + 5,
+                136,
+                30
+              );
+            }}
+          >
+            <Text
+              x={0}
+              y={4}
+              height={32}
+              text="End House/CVS"
+              fontSize={13.5}
+              fontStyle="bold"
+              fontFamily="DM Sans, sans-serif"
+              fill="#111827"
+              verticalAlign="middle"
+              listening={false}
+            />
+            {/* Red-ringed 'U' indicator (exact match to Reference 3) */}
+            <Group x={122} y={20}>
+              <Circle x={0} y={0} radius={13} fill="#ffffff" stroke={TEMPLATE_COLORS.endRed} strokeWidth={3} />
+              <Text
+                x={-11}
+                y={-9}
+                width={22}
+                height={18}
+                text="U"
+                fontSize={15}
+                fontStyle="bold"
+                fontFamily="DM Sans, sans-serif"
+                fill="#111827"
+                align="center"
+                verticalAlign="middle"
+                listening={false}
+              />
+            </Group>
+            <Rect
+              x={140}
+              y={7}
+              width={130}
+              height={26}
+              fill="#ffffff"
+              stroke="#e2e8f0"
+              strokeWidth={1}
+            />
+            <Text
+              x={145}
+              y={8}
+              width={120}
+              height={24}
+              text={fields.endHouseLabel}
+              fontSize={12}
+              fontStyle="bold"
+              fontFamily="DM Sans, Noto Sans Arabic, sans-serif"
+              fill="#dc1e1e"
+              verticalAlign="middle"
+              ellipsis
+              wrap="none"
+              listening={false}
+            />
+            {/* Purple CVS 3-people circle */}
+            <Group x={290} y={20} listening={false}>
+              <KonvaSymbolGraphic kind="cvs" size={30} />
+            </Group>
+          </Group>
+
+          {/* Top-right editable Direction Arrow badge (North / East / South / West) */}
+          {(() => {
+            const dir: MapDirection = fields.direction || 'N';
+            const dirOption =
+              DIRECTION_OPTIONS.find((opt) => opt.value === dir) || DIRECTION_OPTIONS[0];
+            const letterOffset =
+              dir === 'N'
+                ? { x: -12, y: -3 }
+                : dir === 'S'
+                ? { x: -12, y: -11 }
+                : dir === 'E'
+                ? { x: -15, y: -7 }
+                : { x: -9, y: -7 };
+
+            return (
+              <Group
+                x={956}
+                y={20}
+                onClick={(e) => {
+                  e.cancelBubble = true;
+                  triggerEdit(
+                    'direction',
+                    'Direction',
+                    headerPos.x + 939,
+                    headerPos.y + 42,
+                    34,
+                    34
+                  );
+                }}
+                onTap={(e) => {
+                  e.cancelBubble = true;
+                  triggerEdit(
+                    'direction',
+                    'Direction',
+                    headerPos.x + 939,
+                    headerPos.y + 42,
+                    34,
+                    34
+                  );
+                }}
+                onMouseEnter={(e) => {
+                  if (isExporting) return;
+                  const stage = e.target.getStage();
+                  if (stage) stage.container().style.cursor = 'pointer';
+                }}
+                onMouseLeave={(e) => {
+                  if (isExporting) return;
+                  const stage = e.target.getStage();
+                  if (stage) stage.container().style.cursor = '';
+                }}
+              >
+                <Circle
+                  x={0}
+                  y={0}
+                  radius={17}
+                  fill="#24457c"
+                  stroke={TEMPLATE_COLORS.panelBorder}
+                  strokeWidth={1.2}
+                />
+                <Circle
+                  x={0}
+                  y={0}
+                  radius={14.5}
+                  fill="none"
+                  stroke="#93c5fd"
+                  strokeWidth={0.75}
+                  opacity={0.45}
+                  listening={false}
+                />
+                <Group rotation={dirOption.rotation} listening={false}>
+                  <Path data="M 0 -14 L -4.2 -8.2 L 4.2 -8.2 Z" fill="#ffffff" />
+                </Group>
+                <Text
+                  x={letterOffset.x}
+                  y={letterOffset.y}
+                  width={24}
+                  height={14}
+                  text={dir}
+                  fontSize={12}
+                  fontStyle="bold"
+                  fontFamily="DM Sans, sans-serif"
+                  fill="#ffffff"
+                  align="center"
+                  verticalAlign="middle"
+                  listening={false}
+                />
+              </Group>
+            );
+          })()}
+        </Group>
+      </Group>
+    );
+  }
+);

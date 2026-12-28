@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#254888"/>
+      <stop offset="100%" stop-color="#142b57"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bg)"/>
+  <!-- White A4 Landscape Route Map Sheet -->
+  <rect x="68" y="122" width="376" height="268" rx="22" fill="#ffffff" stroke="#8b2f88" stroke-width="14"/>
+  <!-- Left info panel line motif -->
+  <rect x="96" y="150" width="76" height="84" rx="6" fill="#f1f5f9" stroke="#1d3c78" stroke-width="7"/>
+  <line x1="108" y1="174" x2="160" y2="174" stroke="#1d3c78" stroke-width="7" stroke-linecap="round"/>
+  <line x1="108" y1="194" x2="152" y2="194" stroke="#64748b" stroke-width="6" stroke-linecap="round"/>
+  <line x1="108" y1="214" x2="156" y2="214" stroke="#64748b" stroke-width="6" stroke-linecap="round"/>
+  <!-- Compass circle -->
+  <circle cx="134" cy="288" r="34" fill="#f3f4f6" stroke="#c8237e" stroke-width="7"/>
+  <polygon points="134,262 142,288 134,314 126,288" fill="#1d3c78"/>
+  <polygon points="108,288 134,280 160,288 134,296" fill="#94a3b8"/>
+  <!-- Purple Main Road -->
+  <path d="M 206 346 C 242 290, 290 282, 342 230 C 370 202, 394 186, 412 174" fill="none" stroke="#7d4483" stroke-width="20" stroke-linecap="round"/>
+  <!-- Blue Dashed FootPrint Route Arrow -->
+  <path d="M 218 214 Q 270 176 322 214" fill="none" stroke="#1d56a8" stroke-width="11" stroke-dasharray="18 14" stroke-linecap="round"/>
+  <polygon points="338,226 308,220 322,196" fill="#1d56a8"/>
+  <!-- Start House (Blue) -->
+  <g transform="translate(200,192)">
+    <rect x="-24" y="-6" width="48" height="34" rx="4" fill="#dbeafe" stroke="#1129c6" stroke-width="8"/>
+    <polyline points="-34,-4 0,-30 34,-4" fill="none" stroke="#1129c6" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <!-- Normal House (Brown) -->
+  <g transform="translate(362,312)">
+    <rect x="-24" y="-6" width="48" height="34" rx="4" fill="#fff3e8" stroke="#b87344" stroke-width="8"/>
+    <polyline points="-34,-4 0,-30 34,-4" fill="none" stroke="#b87344" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <!-- Top-right North Badge -->
+  <circle cx="394" cy="158" r="24" fill="#24457c" stroke="#1d3c78" stroke-width="4"/>
+  <polygon points="394,140 385,155 403,155" fill="#ffffff"/>
+</svg>

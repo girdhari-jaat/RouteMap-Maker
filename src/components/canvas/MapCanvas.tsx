@@ -1,0 +1,1577 @@
+import React, {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import Konva from 'konva';
+import {
+  Arrow,
+  Circle,
+  Ellipse,
+  Group,
+  Layer,
+  Line,
+  Rect,
+  Stage,
+  Transformer,
+} from 'react-konva';
+import { Check, X } from 'lucide-react';
+import {
+  DIRECTION_OPTIONS,
+  GRID_SIZE,
+  PAGE_HEIGHT,
+  PAGE_WIDTH,
+  SYMBOL_LIBRARY,
+  getDashArray,
+} from '../../constants/template';
+import {
+  LineObject,
+  MapObject,
+  MapPage,
+  SelectionBox,
+  ShapeObject,
+  SymbolObject,
+  TemplateFields,
+  TextObject,
+} from '../../types/map';
+import {
+  getLayerGroupState,
+  getObjectLayerGroup,
+  getOrderedObjectsForPage,
+} from '../../constants/layers';
+import { countHouses, useEditorStore } from '../../store/useEditorStore';
+import { generateId } from '../../utils/id';
+import { MasterTemplateLayer } from './MasterTemplateLayer';
+import { MapObjectNode } from './MapObjectNode';
+
+export interface MapCanvasHandle {
+  fitToScreen: () => void;
+  exportPageDataUrl: (page: MapPage, pixelRatio?: number) => Promise<string | null>;
+}
+
+interface GuideLine {
+  orientation: 'H' | 'V';
+  pos: number;
+}
+
+export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const stageRef = useRef<Konva.Stage>(null);
+  const exportStageRef = useRef<Konva.Stage>(null);
+  const trRef = useRef<Konva.Transformer>(null);
+  const textInputRef = useRef<HTMLTextAreaElement>(null);
+  const templateInputRef = useRef<HTMLInputElement>(null);
+
+  const [viewportSize, setViewportSize] = useState({ width: 1000, height: 700 });
+  const [exportPageState, setExportPageState] = useState<MapPage | null>(null);
+
+  // Active continuous drawing states (local for zero-lag preview)
+  const [drawingLinePoints, setDrawingLinePoints] = useState<number[]>([]);
+  const [hoverPoint, setHoverPoint] = useState<{ x: number; y: number } | null>(null);
+  const [drawingPolygonPoints, setDrawingPolygonPoints] = useState<number[]>([]);
+  const [freehandPoints, setFreehandPoints] = useState<number[] | null>(null);
+  const [dragShape, setDragShape] = useState<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+  } | null>(null);
+
+  const [selectionBox, setSelectionBox] = useState<SelectionBox>({
+    visible: false,
+    x1: 0,
+    y1: 0,
+    x2: 0,
+    y2: 0,
+  });
+  const [guides, setGuides] = useState<GuideLine[]>([]);
+  const [spacePressed, setSpacePressed] = useState(false);
+
+  // Pinch zoom / two-finger pan refs
+  const lastTouchDist = useRef<number | null>(null);
+  const lastTouchCenter = useRef<{ x: number; y: number } | null>(null);
+  const isPanningRef = useRef(false);
+  const panStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const lastTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
+  const dragMoveSnapshotDone = useRef(false);
+
+  // Store selectors
+  const project = useEditorStore((s) => s.project);
+  const toolMode = useEditorStore((s) => s.toolMode);
+  const activeSymbolKind = useEditorStore((s) => s.activeSymbolKind);
+  const activeShapeKind = useEditorStore((s) => s.activeShapeKind);
+  const textSettings = useEditorStore((s) => s.textSettings);
+  const lineSettings = useEditorStore((s) => s.lineSettings);
+  const shapeSettings = useEditorStore((s) => s.shapeSettings);
+  const selectedIds = useEditorStore((s) => s.selectedIds);
+  const editingTextId = useEditorStore((s) => s.editingTextId);
+  const editingTemplateField = useEditorStore((s) => s.editingTemplateField);
+  const zoom = useEditorStore((s) => s.zoom);
+  const panX = useEditorStore((s) => s.panX);
+  const panY = useEditorStore((s) => s.panY);
+  const showGrid = useEditorStore((s) => s.showGrid);
+  const snapToGrid = useEditorStore((s) => s.snapToGrid);
+  const templateUnlocked = useEditorStore((s) => s.templateUnlocked);
+
+  const setSelectedIds = useEditorStore((s) => s.setSelectedIds);
+  const setEditingTextId = useEditorStore((s) => s.setEditingTextId);
+  const setEditingTemplateField = useEditorStore((s) => s.setEditingTemplateField);
+  const setContextMenu = useEditorStore((s) => s.setContextMenu);
+  const closeContextMenu = useEditorStore((s) => s.closeContextMenu);
+  const setZoom = useEditorStore((s) => s.setZoom);
+  const setPan = useEditorStore((s) => s.setPan);
+  const addHouseAt = useEditorStore((s) => s.addHouseAt);
+  const addObject = useEditorStore((s) => s.addObject);
+  const updateObject = useEditorStore((s) => s.updateObject);
+  const deleteById = useEditorStore((s) => s.deleteById);
+  const showToast = useEditorStore((s) => s.showToast);
+  const pushHistorySnapshot = useEditorStore((s) => s.pushHistorySnapshot);
+  const updateTemplateField = useEditorStore((s) => s.updateTemplateField);
+  const updateTemplateOffset = useEditorStore((s) => s.updateTemplateOffset);
+
+  const activePage = useMemo(
+    () => project.pages.find((p) => p.id === project.activePageId) || project.pages[0],
+    [project.pages, project.activePageId]
+  );
+
+  const autoHouseCount = useMemo(() => countHouses(activePage), [activePage]);
+
+  const snapValue = useCallback(
+    (v: number) => (snapToGrid ? Math.round(v / GRID_SIZE) * GRID_SIZE : v),
+    [snapToGrid]
+  );
+
+  const fitToScreen = useCallback(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const w = el.clientWidth;
+    const h = el.clientHeight;
+    if (w <= 0 || h <= 0) return;
+    const pad = w < 640 ? 12 : 36;
+    const scaleX = (w - pad * 2) / PAGE_WIDTH;
+    const scaleY = (h - pad * 2) / PAGE_HEIGHT;
+    const nextZoom = Math.min(1.8, Math.max(0.25, Math.min(scaleX, scaleY)));
+    const nextPanX = (w - PAGE_WIDTH * nextZoom) / 2;
+    const nextPanY = (h - PAGE_HEIGHT * nextZoom) / 2;
+    setZoom(nextZoom);
+    setPan(nextPanX, nextPanY);
+  }, [setZoom, setPan]);
+
+  // Measure container & auto-fit on first mount
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const updateSize = () => {
+      setViewportSize({ width: el.clientWidth, height: el.clientHeight });
+    };
+    updateSize();
+    const ro = new ResizeObserver(updateSize);
+    ro.observe(el);
+    const id = window.setTimeout(fitToScreen, 40);
+    return () => {
+      window.clearTimeout(id);
+      ro.disconnect();
+    };
+  }, [fitToScreen]);
+
+  // Cancel active in-progress drawing when switching tools or pages
+  useEffect(() => {
+    setDrawingLinePoints([]);
+    setDrawingPolygonPoints([]);
+    setHoverPoint(null);
+    setDragShape(null);
+    setFreehandPoints(null);
+  }, [toolMode, activePage.id, activeShapeKind]);
+
+  // Attach Konva Transformer to selected nodes
+  useEffect(() => {
+    const tr = trRef.current;
+    const stage = stageRef.current;
+    if (!tr || !stage) return;
+    if (toolMode !== 'SELECT' || selectedIds.length === 0 || editingTextId) {
+      tr.nodes([]);
+      tr.getLayer()?.batchDraw();
+      return;
+    }
+    const nodes: Konva.Node[] = [];
+    for (const id of selectedIds) {
+      const obj = activePage.objects.find((o) => o.id === id);
+      if (!obj || obj.locked || !obj.visible) continue;
+      const gState = getLayerGroupState(activePage, getObjectLayerGroup(obj));
+      if (gState.locked || !gState.visible) continue;
+      // Don't attach box transformer to single selected line (we show vertex handles)
+      if (obj.type === 'line' && selectedIds.length === 1) continue;
+      const node = stage.findOne(`#${id}`);
+      if (node) nodes.push(node);
+    }
+    tr.nodes(nodes);
+    tr.getLayer()?.batchDraw();
+  }, [selectedIds, activePage, toolMode, editingTextId]);
+
+  // Auto-focus inline text editor for instant mobile keyboard popup
+  useEffect(() => {
+    if (editingTextId && textInputRef.current) {
+      const t = window.setTimeout(() => {
+        textInputRef.current?.focus();
+      }, 25);
+      return () => window.clearTimeout(t);
+    }
+  }, [editingTextId]);
+
+  useEffect(() => {
+    if (editingTemplateField && templateInputRef.current) {
+      const t = window.setTimeout(() => {
+        templateInputRef.current?.focus();
+        templateInputRef.current?.select();
+      }, 25);
+      return () => window.clearTimeout(t);
+    }
+  }, [editingTemplateField]);
+
+  // Finish active line or polygon helper
+  const finishActiveLine = useCallback(() => {
+    if (drawingLinePoints.length >= 4) {
+      const x0 = drawingLinePoints[0];
+      const y0 = drawingLinePoints[1];
+      const relPoints = drawingLinePoints.map((val, idx) =>
+        idx % 2 === 0 ? val - x0 : val - y0
+      );
+      const newLine: LineObject = {
+        id: generateId('line'),
+        type: 'line',
+        lineKind: lineSettings.kind,
+        x: x0,
+        y: y0,
+        points: relPoints,
+        stroke: lineSettings.stroke,
+        strokeWidth: lineSettings.strokeWidth,
+        lineStyle: lineSettings.lineStyle,
+        tension: lineSettings.tension,
+        arrowStart: lineSettings.arrowStart,
+        arrowEnd: lineSettings.arrowEnd,
+        closed: false,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+        opacity: 1,
+        visible: true,
+        locked: false,
+      };
+      addObject(newLine, true);
+    }
+    setDrawingLinePoints([]);
+    setHoverPoint(null);
+  }, [drawingLinePoints, lineSettings, addObject]);
+
+  const finishActivePolygon = useCallback(() => {
+    if (drawingPolygonPoints.length >= 6) {
+      const x0 = drawingPolygonPoints[0];
+      const y0 = drawingPolygonPoints[1];
+      const relPoints = drawingPolygonPoints.map((val, idx) =>
+        idx % 2 === 0 ? val - x0 : val - y0
+      );
+      const newPoly: ShapeObject = {
+        id: generateId('shape'),
+        type: 'shape',
+        shapeKind: 'polygon',
+        x: x0,
+        y: y0,
+        width: 100,
+        height: 100,
+        points: relPoints,
+        fill: shapeSettings.fill,
+        stroke: shapeSettings.stroke,
+        strokeWidth: shapeSettings.strokeWidth,
+        closed: true,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+        opacity: shapeSettings.opacity,
+        visible: true,
+        locked: false,
+      };
+      addObject(newPoly, true);
+    }
+    setDrawingPolygonPoints([]);
+    setHoverPoint(null);
+  }, [drawingPolygonPoints, shapeSettings, addObject]);
+
+  // Keyboard shortcuts
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isInput =
+        target?.tagName === 'INPUT' ||
+        target?.tagName === 'TEXTAREA' ||
+        target?.tagName === 'SELECT' ||
+        target?.isContentEditable;
+      if (isInput) return;
+
+      const store = useEditorStore.getState();
+
+      if (e.code === 'Space' && !spacePressed) {
+        setSpacePressed(true);
+      }
+
+      if (e.key === 'Escape') {
+        if (drawingLinePoints.length > 0) finishActiveLine();
+        else if (drawingPolygonPoints.length > 0) finishActivePolygon();
+        else {
+          store.setSelectedIds([]);
+          store.setToolMode('SELECT');
+          store.closeContextMenu();
+        }
+        return;
+      }
+
+      if (e.key === 'Enter') {
+        if (drawingLinePoints.length >= 4) {
+          finishActiveLine();
+          return;
+        }
+        if (drawingPolygonPoints.length >= 6) {
+          finishActivePolygon();
+          return;
+        }
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+        e.preventDefault();
+        if (e.shiftKey) store.redo();
+        else store.undo();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'y') {
+        e.preventDefault();
+        store.redo();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'd') {
+        e.preventDefault();
+        store.duplicateSelected();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c') {
+        if (store.selectedIds.length > 0) {
+          e.preventDefault();
+          store.copySelected();
+        }
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'v') {
+        e.preventDefault();
+        store.pasteClipboard();
+        return;
+      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        void store.saveNow();
+        store.showToast('Saved locally');
+        return;
+      }
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        if (store.selectedIds.length > 0) {
+          e.preventDefault();
+          store.deleteSelected();
+        }
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.code === 'Space') setSpacePressed(false);
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [spacePressed, drawingLinePoints.length, drawingPolygonPoints.length, finishActiveLine, finishActivePolygon]);
+
+  // Imperative export handle for high-res PNG and multi-page PDF
+  useImperativeHandle(ref, () => ({
+    fitToScreen,
+    exportPageDataUrl: async (page: MapPage, pixelRatio = 2.5) => {
+      if (page.id === activePage.id && stageRef.current) {
+        const stage = stageRef.current;
+        const oldPos = { x: stage.x(), y: stage.y() };
+        const oldScale = { x: stage.scaleX(), y: stage.scaleY() };
+        const gridLayer = stage.findOne('.grid-layer');
+        const trLayer = stage.findOne('.ui-layer');
+        const bgRect = stage.findOne('.draw-bg') as Konva.Rect | undefined;
+        const prevGrid = gridLayer?.visible();
+        const prevTr = trLayer?.visible();
+        const prevShadow = bgRect?.shadowEnabled();
+
+        if (gridLayer) gridLayer.visible(false);
+        if (trLayer) trLayer.visible(false);
+        if (bgRect) bgRect.shadowEnabled(false);
+        stage.position({ x: 0, y: 0 });
+        stage.scale({ x: 1, y: 1 });
+        stage.draw();
+
+        const dataUrl = stage.toDataURL({
+          x: 0,
+          y: 0,
+          width: PAGE_WIDTH,
+          height: PAGE_HEIGHT,
+          pixelRatio,
+          mimeType: 'image/png',
+        });
+
+        stage.position(oldPos);
+        stage.scale(oldScale);
+        if (gridLayer && prevGrid !== undefined) gridLayer.visible(prevGrid);
+        if (trLayer && prevTr !== undefined) trLayer.visible(prevTr);
+        if (bgRect && prevShadow !== undefined) bgRect.shadowEnabled(prevShadow);
+        stage.batchDraw();
+        return dataUrl;
+      }
+
+      // Render non-active page on offscreen export Stage and await 2 frames
+      setExportPageState(page);
+      await new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+      );
+      if (!exportStageRef.current) {
+        setExportPageState(null);
+        return null;
+      }
+      exportStageRef.current.draw();
+      const dataUrl = exportStageRef.current.toDataURL({
+        x: 0,
+        y: 0,
+        width: PAGE_WIDTH,
+        height: PAGE_HEIGHT,
+        pixelRatio,
+        mimeType: 'image/png',
+      });
+      setExportPageState(null);
+      return dataUrl;
+    },
+  }));
+
+  // Coordinate helper: screen pointer -> logical A4 page coordinates
+  const getLogicalPointer = useCallback((): { x: number; y: number } | null => {
+    const stage = stageRef.current;
+    if (!stage) return null;
+    const pos = stage.getPointerPosition();
+    if (!pos) return null;
+    return {
+      x: (pos.x - stage.x()) / stage.scaleX(),
+      y: (pos.y - stage.y()) / stage.scaleY(),
+    };
+  }, []);
+
+  // Mouse wheel zoom centered on cursor
+  const handleWheel = (e: Konva.KonvaEventObject<WheelEvent>) => {
+    e.evt.preventDefault();
+    const stage = stageRef.current;
+    if (!stage) return;
+    const oldScale = stage.scaleX();
+    const pointer = stage.getPointerPosition();
+    if (!pointer) return;
+
+    const scaleBy = 1.09;
+    const rawNew = e.evt.deltaY < 0 ? oldScale * scaleBy : oldScale / scaleBy;
+    const newScale = Math.min(4, Math.max(0.25, rawNew));
+
+    const mousePointTo = {
+      x: (pointer.x - stage.x()) / oldScale,
+      y: (pointer.y - stage.y()) / oldScale,
+    };
+
+    setZoom(newScale);
+    setPan(pointer.x - mousePointTo.x * newScale, pointer.y - mousePointTo.y * newScale);
+  };
+
+  const handleStageMouseDown = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
+    closeContextMenu();
+
+    // Two-finger gesture handling for mobile pan & pinch zoom
+    if ('touches' in e.evt && e.evt.touches.length === 2) {
+      e.evt.preventDefault();
+      const t1 = e.evt.touches[0];
+      const t2 = e.evt.touches[1];
+      const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      lastTouchDist.current = dist;
+      lastTouchCenter.current = {
+        x: (t1.clientX + t2.clientX) / 2,
+        y: (t1.clientY + t2.clientY) / 2,
+      };
+      isPanningRef.current = true;
+      return;
+    }
+
+    // Spacebar pan or middle-button pan
+    const isMiddle = 'button' in e.evt && e.evt.button === 1;
+    if (spacePressed || isMiddle) {
+      isPanningRef.current = true;
+      const clientX = 'clientX' in e.evt ? e.evt.clientX : e.evt.touches[0].clientX;
+      const clientY = 'clientY' in e.evt ? e.evt.clientY : e.evt.touches[0].clientY;
+      panStartRef.current = { x: clientX, y: clientY, panX, panY };
+      return;
+    }
+
+    // Ignore right-click on empty stage
+    if ('button' in e.evt && e.evt.button === 2) return;
+
+    // Did user tap an existing map object? (Bubble check handled inside MapObjectNode)
+    const clickedEmpty =
+      e.target === e.target.getStage() || e.target.name() === 'draw-bg';
+
+    const pt = getLogicalPointer();
+    if (!pt) return;
+    const sx = snapValue(pt.x);
+    const sy = snapValue(pt.y);
+
+    // If clicking empty while in SELECT mode -> start drag selection box
+    if (toolMode === 'SELECT' && clickedEmpty) {
+      setSelectedIds([]);
+      setEditingTextId(null);
+      setSelectionBox({ visible: true, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y });
+      return;
+    }
+
+    if (!clickedEmpty) return;
+
+    // Check double-tap on empty canvas to finish line or polygon
+    const now = Date.now();
+    const isDoubleTap =
+      now - lastTapRef.current.time < 320 &&
+      Math.hypot(pt.x - lastTapRef.current.x, pt.y - lastTapRef.current.y) < 28;
+    lastTapRef.current = { time: now, x: pt.x, y: pt.y };
+
+    // ========== CONTINUOUS TEXT TOOL ==========
+    if (toolMode === 'TEXT') {
+      if (editingTextId) {
+        // Save current & close first if tapping empty
+        const prev = activePage.objects.find((o) => o.id === editingTextId);
+        if (prev && prev.type === 'text' && !prev.text.trim()) {
+          deleteById(editingTextId);
+        }
+        setEditingTextId(null);
+        return;
+      }
+      const newText: TextObject = {
+        id: generateId('text'),
+        type: 'text',
+        x: Math.max(20, Math.min(PAGE_WIDTH - 120, sx)),
+        y: Math.max(20, Math.min(PAGE_HEIGHT - 40, sy)),
+        text: '',
+        fontSize: textSettings.fontSize,
+        fontFamily: textSettings.fontFamily,
+        fontStyle: textSettings.fontStyle,
+        fill: textSettings.fill,
+        align: textSettings.align,
+        direction: textSettings.direction,
+        width: 170,
+        backgroundColor: textSettings.backgroundColor,
+        showBackground: textSettings.showBackground,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+        opacity: 1,
+        visible: true,
+        locked: false,
+      };
+      addObject(newText, true);
+      setSelectedIds([newText.id]);
+      setEditingTextId(newText.id);
+      return;
+    }
+
+    // ========== CONTINUOUS HOUSE TOOL ==========
+    if (toolMode === 'HOUSE') {
+      addHouseAt(sx, sy);
+      return;
+    }
+
+    // ========== CONTINUOUS SYMBOL TOOL ==========
+    if (toolMode === 'SYMBOL') {
+      const meta = SYMBOL_LIBRARY.find((m) => m.kind === activeSymbolKind);
+      const sym: SymbolObject = {
+        id: generateId('sym'),
+        type: 'symbol',
+        symbolKind: activeSymbolKind,
+        x: sx,
+        y: sy,
+        size: meta?.defaultSize || 28,
+        label: activeSymbolKind === 'settlement' ? 'Settlement' : '',
+        labelFontSize: 11,
+        labelDirection: 'ltr',
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+        opacity: 1,
+        visible: true,
+        locked: false,
+      };
+      addObject(sym, true);
+      return;
+    }
+
+    // ========== CONTINUOUS MULTI-POINT LINE TOOL ==========
+    if (toolMode === 'LINE') {
+      if (isDoubleTap && drawingLinePoints.length >= 4) {
+        finishActiveLine();
+        return;
+      }
+      setDrawingLinePoints((prev) => [...prev, sx, sy]);
+      setHoverPoint({ x: sx, y: sy });
+      return;
+    }
+
+    // ========== SHAPE TOOL ==========
+    if (toolMode === 'SHAPE') {
+      if (activeShapeKind === 'polygon') {
+        if (isDoubleTap && drawingPolygonPoints.length >= 6) {
+          finishActivePolygon();
+          return;
+        }
+        setDrawingPolygonPoints((prev) => [...prev, sx, sy]);
+        setHoverPoint({ x: sx, y: sy });
+      } else if (activeShapeKind === 'freehand') {
+        setFreehandPoints([pt.x, pt.y]);
+      } else {
+        setDragShape({ x: sx, y: sy, w: 0, h: 0 });
+      }
+    }
+  };
+
+  const handleStageMouseMove = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
+    // Two-finger pan & pinch zoom
+    if ('touches' in e.evt && e.evt.touches.length === 2) {
+      e.evt.preventDefault();
+      const t1 = e.evt.touches[0];
+      const t2 = e.evt.touches[1];
+      const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      const center = {
+        x: (t1.clientX + t2.clientX) / 2,
+        y: (t1.clientY + t2.clientY) / 2,
+      };
+      if (lastTouchDist.current && lastTouchCenter.current && stageRef.current) {
+        const scaleChange = dist / lastTouchDist.current;
+        const newZoom = Math.min(4, Math.max(0.25, zoom * scaleChange));
+        const dx = center.x - lastTouchCenter.current.x;
+        const dy = center.y - lastTouchCenter.current.y;
+        const rect = stageRef.current.container().getBoundingClientRect();
+        const cx = center.x - rect.left;
+        const cy = center.y - rect.top;
+        const pointX = (cx - panX) / zoom;
+        const pointY = (cy - panY) / zoom;
+        setZoom(newZoom);
+        setPan(cx - pointX * newZoom + dx, cy - pointY * newZoom + dy);
+      }
+      lastTouchDist.current = dist;
+      lastTouchCenter.current = center;
+      return;
+    }
+
+    if (isPanningRef.current && panStartRef.current) {
+      const clientX = 'clientX' in e.evt ? e.evt.clientX : e.evt.touches[0].clientX;
+      const clientY = 'clientY' in e.evt ? e.evt.clientY : e.evt.touches[0].clientY;
+      setPan(
+        panStartRef.current.panX + (clientX - panStartRef.current.x),
+        panStartRef.current.panY + (clientY - panStartRef.current.y)
+      );
+      return;
+    }
+
+    const pt = getLogicalPointer();
+    if (!pt) return;
+
+    if (selectionBox.visible) {
+      setSelectionBox((prev) => ({ ...prev, x2: pt.x, y2: pt.y }));
+      return;
+    }
+
+    if (toolMode === 'LINE' && drawingLinePoints.length > 0) {
+      setHoverPoint({ x: snapValue(pt.x), y: snapValue(pt.y) });
+      return;
+    }
+
+    if (toolMode === 'SHAPE') {
+      if (activeShapeKind === 'polygon' && drawingPolygonPoints.length > 0) {
+        setHoverPoint({ x: snapValue(pt.x), y: snapValue(pt.y) });
+      } else if (activeShapeKind === 'freehand' && freehandPoints) {
+        setFreehandPoints((prev) => (prev ? [...prev, pt.x, pt.y] : null));
+      } else if (dragShape) {
+        setDragShape((prev) =>
+          prev
+            ? {
+                ...prev,
+                w: snapValue(pt.x) - prev.x,
+                h: snapValue(pt.y) - prev.y,
+              }
+            : null
+        );
+      }
+    }
+  };
+
+  const handleStageMouseUp = () => {
+    lastTouchDist.current = null;
+    lastTouchCenter.current = null;
+    if (isPanningRef.current) {
+      isPanningRef.current = false;
+      panStartRef.current = null;
+      return;
+    }
+
+    if (selectionBox.visible) {
+      const bx = Math.min(selectionBox.x1, selectionBox.x2);
+      const by = Math.min(selectionBox.y1, selectionBox.y2);
+      const bw = Math.abs(selectionBox.x2 - selectionBox.x1);
+      const bh = Math.abs(selectionBox.y2 - selectionBox.y1);
+      if (bw > 6 && bh > 6) {
+        const picked = activePage.objects
+          .filter(
+            (o) =>
+              o.visible &&
+              !o.locked &&
+              o.x >= bx &&
+              o.x <= bx + bw &&
+              o.y >= by &&
+              o.y <= by + bh
+          )
+          .map((o) => o.id);
+        setSelectedIds(picked);
+      }
+      setSelectionBox({ visible: false, x1: 0, y1: 0, x2: 0, y2: 0 });
+      return;
+    }
+
+    if (freehandPoints && freehandPoints.length >= 6) {
+      const x0 = freehandPoints[0];
+      const y0 = freehandPoints[1];
+      const rel = freehandPoints.map((v, idx) => (idx % 2 === 0 ? v - x0 : v - y0));
+      const shape: ShapeObject = {
+        id: generateId('shape'),
+        type: 'shape',
+        shapeKind: 'freehand',
+        x: x0,
+        y: y0,
+        width: 50,
+        height: 50,
+        points: rel,
+        fill: shapeSettings.fill,
+        stroke: shapeSettings.stroke,
+        strokeWidth: shapeSettings.strokeWidth,
+        closed: false,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+        opacity: shapeSettings.opacity,
+        visible: true,
+        locked: false,
+      };
+      addObject(shape, true);
+      setFreehandPoints(null);
+      return;
+    }
+
+    if (dragShape) {
+      const w = Math.abs(dragShape.w);
+      const h = Math.abs(dragShape.h);
+      if (w >= 8 && h >= 8) {
+        const x = dragShape.w < 0 ? dragShape.x + dragShape.w : dragShape.x;
+        const y = dragShape.h < 0 ? dragShape.y + dragShape.h : dragShape.y;
+        const shape: ShapeObject = {
+          id: generateId('shape'),
+          type: 'shape',
+          shapeKind: activeShapeKind,
+          x,
+          y,
+          width: w,
+          height: h,
+          fill: shapeSettings.fill,
+          stroke: shapeSettings.stroke,
+          strokeWidth: shapeSettings.strokeWidth,
+          closed: true,
+          rotation: 0,
+          scaleX: 1,
+          scaleY: 1,
+          opacity: shapeSettings.opacity,
+          visible: true,
+          locked: false,
+        };
+        addObject(shape, true);
+      }
+      setDragShape(null);
+    }
+  };
+
+  // Object callbacks
+  const handleSelectObject = useCallback(
+    (id: string, additive: boolean) => {
+      if (additive) {
+        const exists = selectedIds.includes(id);
+        setSelectedIds(
+          exists ? selectedIds.filter((x) => x !== id) : [...selectedIds, id]
+        );
+      } else {
+        setSelectedIds([id]);
+      }
+    },
+    [selectedIds, setSelectedIds]
+  );
+
+  const handleDoubleInteract = useCallback(
+    (obj: MapObject) => {
+      if (obj.type === 'text' && !obj.locked) {
+        setSelectedIds([obj.id]);
+        setEditingTextId(obj.id);
+      }
+    },
+    [setSelectedIds, setEditingTextId]
+  );
+
+  const handleObjDragStart = useCallback(
+    (obj: MapObject) => {
+      dragMoveSnapshotDone.current = false;
+      if (!selectedIds.includes(obj.id)) {
+        setSelectedIds([obj.id]);
+      }
+    },
+    [selectedIds, setSelectedIds]
+  );
+
+  // Smart alignment guides while dragging
+  const handleObjDragMove = useCallback(
+    (obj: MapObject, e: Konva.KonvaEventObject<DragEvent>) => {
+      const node = e.target;
+      let nx = node.x();
+      let ny = node.y();
+
+      if (snapToGrid) {
+        nx = Math.round(nx / GRID_SIZE) * GRID_SIZE;
+        ny = Math.round(ny / GRID_SIZE) * GRID_SIZE;
+      }
+
+      const activeGuides: GuideLine[] = [];
+      const threshold = 5;
+      for (const other of activePage.objects) {
+        if (other.id === obj.id || !other.visible) continue;
+        if (Math.abs(other.x - nx) < threshold) {
+          nx = other.x;
+          activeGuides.push({ orientation: 'V', pos: other.x });
+        }
+        if (Math.abs(other.y - ny) < threshold) {
+          ny = other.y;
+          activeGuides.push({ orientation: 'H', pos: other.y });
+        }
+        if (activeGuides.length >= 2) break;
+      }
+
+      node.x(nx);
+      node.y(ny);
+      setGuides(activeGuides);
+    },
+    [activePage.objects, snapToGrid]
+  );
+
+  const handleObjDragEnd = useCallback(
+    (obj: MapObject, e: Konva.KonvaEventObject<DragEvent>) => {
+      setGuides([]);
+      const node = e.target;
+      const nx = Math.round(node.x());
+      const ny = Math.round(node.y());
+      if (nx !== obj.x || ny !== obj.y) {
+        updateObject(obj.id, { x: nx, y: ny }, true);
+      }
+    },
+    [updateObject]
+  );
+
+  const handleObjTransformEnd = useCallback(
+    (obj: MapObject, node: Konva.Node) => {
+      const scaleX = node.scaleX();
+      const scaleY = node.scaleY();
+      if (obj.type === 'text') {
+        const t = obj as TextObject;
+        node.scaleX(1);
+        node.scaleY(1);
+        updateObject(
+          obj.id,
+          {
+            x: node.x(),
+            y: node.y(),
+            width: Math.max(40, Math.round(t.width * scaleX)),
+            rotation: node.rotation(),
+          },
+          true
+        );
+      } else {
+        updateObject(
+          obj.id,
+          {
+            x: node.x(),
+            y: node.y(),
+            scaleX,
+            scaleY,
+            rotation: node.rotation(),
+          },
+          true
+        );
+      }
+    },
+    [updateObject]
+  );
+
+  const handleObjContextMenu = useCallback(
+    (obj: MapObject, clientX: number, clientY: number) => {
+      setSelectedIds([obj.id]);
+      setContextMenu({
+        visible: true,
+        screenX: clientX,
+        screenY: clientY,
+        targetId: obj.id,
+      });
+    },
+    [setSelectedIds, setContextMenu]
+  );
+
+  const handleDeleteFootprint = useCallback(
+    (obj: LineObject) => {
+      deleteById(obj.id);
+      showToast('FootPrint deleted (Undo to restore)');
+    },
+    [deleteById, showToast]
+  );
+
+  const handleVertexDrag = useCallback(
+    (id: string, vertexIndex: number, vx: number, vy: number, commit: boolean) => {
+      const obj = activePage.objects.find((o) => o.id === id);
+      if (!obj || obj.type !== 'line') return;
+      if (!dragMoveSnapshotDone.current) {
+        pushHistorySnapshot(activePage.id);
+        dragMoveSnapshotDone.current = true;
+      }
+      const nextPoints = [...obj.points];
+      nextPoints[vertexIndex * 2] = snapValue(vx);
+      nextPoints[vertexIndex * 2 + 1] = snapValue(vy);
+      updateObject(id, { points: nextPoints }, false);
+      if (commit) dragMoveSnapshotDone.current = false;
+    },
+    [activePage.objects, activePage.id, pushHistorySnapshot, snapValue, updateObject]
+  );
+
+  // Subtle drawing area grid lines (only visible on screen, never exported)
+  const gridLines = useMemo(() => {
+    if (!showGrid) return null;
+    const lines: React.ReactNode[] = [];
+    for (let x = 0; x <= PAGE_WIDTH; x += GRID_SIZE) {
+      lines.push(
+        <Line
+          key={`vx-${x}`}
+          points={[x, 0, x, PAGE_HEIGHT]}
+          stroke={x % (GRID_SIZE * 4) === 0 ? 'rgba(148,163,184,0.28)' : 'rgba(148,163,184,0.14)'}
+          strokeWidth={0.75}
+          listening={false}
+        />
+      );
+    }
+    for (let y = 0; y <= PAGE_HEIGHT; y += GRID_SIZE) {
+      lines.push(
+        <Line
+          key={`hy-${y}`}
+          points={[0, y, PAGE_WIDTH, y]}
+          stroke={y % (GRID_SIZE * 4) === 0 ? 'rgba(148,163,184,0.28)' : 'rgba(148,163,184,0.14)'}
+          strokeWidth={0.75}
+          listening={false}
+        />
+      );
+    }
+    return lines;
+  }, [showGrid]);
+
+  // Active inline text editing object
+  const editingTextObj = useMemo(() => {
+    if (!editingTextId) return null;
+    const obj = activePage.objects.find((o) => o.id === editingTextId);
+    return obj && obj.type === 'text' ? obj : null;
+  }, [editingTextId, activePage.objects]);
+
+  const commitTextEdit = () => {
+    if (!editingTextObj) return;
+    if (!editingTextObj.text.trim()) {
+      deleteById(editingTextObj.id);
+    }
+    setEditingTextId(null);
+  };
+
+  // Cursor hint per tool
+  const cursorStyle = spacePressed
+    ? 'grab'
+    : toolMode === 'SELECT'
+      ? 'default'
+      : toolMode === 'TEXT'
+        ? 'text'
+        : 'crosshair';
+
+  const previewLinePoints =
+    drawingLinePoints.length > 0 && hoverPoint
+      ? [...drawingLinePoints, hoverPoint.x, hoverPoint.y]
+      : drawingLinePoints;
+
+  const previewPolygonPoints =
+    drawingPolygonPoints.length > 0 && hoverPoint
+      ? [...drawingPolygonPoints, hoverPoint.x, hoverPoint.y]
+      : drawingPolygonPoints;
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative flex-1 w-full h-full overflow-hidden bg-slate-200/80 canvas-touch-lock"
+      style={{ cursor: cursorStyle }}
+      onContextMenu={(e) => e.preventDefault()}
+    >
+      <Stage
+        ref={stageRef}
+        width={viewportSize.width}
+        height={viewportSize.height}
+        x={panX}
+        y={panY}
+        scaleX={zoom}
+        scaleY={zoom}
+        onWheel={handleWheel}
+        onMouseDown={handleStageMouseDown}
+        onMouseMove={handleStageMouseMove}
+        onMouseUp={handleStageMouseUp}
+        onTouchStart={handleStageMouseDown}
+        onTouchMove={handleStageMouseMove}
+        onTouchEnd={handleStageMouseUp}
+      >
+        {/* Base Layer: White A4 Shadow + Permanent Template + Hit Background */}
+        <Layer name="template-layer">
+          <Rect
+            name="draw-bg"
+            x={0}
+            y={0}
+            width={PAGE_WIDTH}
+            height={PAGE_HEIGHT}
+            fill="#ffffff"
+            shadowColor="rgba(15,23,42,0.22)"
+            shadowBlur={18}
+            shadowOffset={{ x: 0, y: 4 }}
+          />
+          <MasterTemplateLayer
+            fields={activePage.fields}
+            autoHouseCount={autoHouseCount}
+            offsets={activePage.templateOffsets}
+            unlocked={templateUnlocked}
+            onEditField={(edit) => {
+              setEditingTextId(null);
+              setEditingTemplateField(edit);
+            }}
+            onOffsetChange={updateTemplateOffset}
+          />
+        </Layer>
+
+        {/* Optional Snap Grid Layer (hidden on export/print) */}
+        <Layer name="grid-layer" listening={false}>
+          {gridLines}
+        </Layer>
+
+        {/* Objects Layer (grouped & ordered by page layerOrder) */}
+        <Layer name="objects-layer">
+          {getOrderedObjectsForPage(activePage).map((obj) => {
+            const gState = getLayerGroupState(activePage, getObjectLayerGroup(obj));
+            const effectiveObj =
+              gState.visible && !gState.locked
+                ? obj
+                : {
+                    ...obj,
+                    visible: obj.visible && gState.visible,
+                    locked: obj.locked || gState.locked,
+                  };
+            return (
+              <MapObjectNode
+                key={obj.id}
+                obj={effectiveObj}
+                isSelected={selectedIds.includes(obj.id)}
+                isSingleSelected={selectedIds.length === 1 && selectedIds[0] === obj.id}
+                isSelectMode={toolMode === 'SELECT'}
+                isEditingText={editingTextId === obj.id}
+                onSelect={handleSelectObject}
+                onDoubleInteract={handleDoubleInteract}
+                onDragStart={handleObjDragStart}
+                onDragMove={handleObjDragMove}
+                onDragEnd={handleObjDragEnd}
+                onTransformEnd={handleObjTransformEnd}
+                onContextMenu={handleObjContextMenu}
+                onVertexDrag={handleVertexDrag}
+                onDeleteFootprint={handleDeleteFootprint}
+              />
+            );
+          })}
+        </Layer>
+
+        {/* Interactive Overlay Layer (Transformer, Selection Box, Guides, Active Drawing) */}
+        <Layer name="ui-layer">
+          {/* Smart Alignment Guides */}
+          {guides.map((g, idx) =>
+            g.orientation === 'V' ? (
+              <Line
+                key={idx}
+                points={[g.pos, 0, g.pos, PAGE_HEIGHT]}
+                stroke="#2563eb"
+                strokeWidth={0.9}
+                dash={[4, 3]}
+                listening={false}
+              />
+            ) : (
+              <Line
+                key={idx}
+                points={[0, g.pos, PAGE_WIDTH, g.pos]}
+                stroke="#2563eb"
+                strokeWidth={0.9}
+                dash={[4, 3]}
+                listening={false}
+              />
+            )
+          )}
+
+          {/* Active Multi-Point Line Preview */}
+          {previewLinePoints.length >= 2 && (
+            <Group listening={false}>
+              {lineSettings.arrowEnd || lineSettings.arrowStart ? (
+                <Arrow
+                  points={previewLinePoints}
+                  stroke={lineSettings.stroke}
+                  fill={lineSettings.stroke}
+                  strokeWidth={lineSettings.strokeWidth}
+                  dash={getDashArray(lineSettings.lineStyle, lineSettings.strokeWidth)}
+                  pointerAtBeginning={lineSettings.arrowStart}
+                  pointerAtEnding={lineSettings.arrowEnd}
+                  tension={lineSettings.tension}
+                  opacity={0.85}
+                />
+              ) : (
+                <Line
+                  points={previewLinePoints}
+                  stroke={lineSettings.stroke}
+                  strokeWidth={lineSettings.strokeWidth}
+                  dash={getDashArray(lineSettings.lineStyle, lineSettings.strokeWidth)}
+                  tension={lineSettings.tension}
+                  lineCap="round"
+                  lineJoin="round"
+                  opacity={0.85}
+                />
+              )}
+              {drawingLinePoints.map((_, idx) =>
+                idx % 2 === 0 ? (
+                  <Circle
+                    key={idx}
+                    x={drawingLinePoints[idx]}
+                    y={drawingLinePoints[idx + 1]}
+                    radius={4}
+                    fill="#ffffff"
+                    stroke={lineSettings.stroke}
+                    strokeWidth={1.8}
+                  />
+                ) : null
+              )}
+            </Group>
+          )}
+
+          {/* Active Polygon Preview */}
+          {previewPolygonPoints.length >= 2 && (
+            <Group listening={false}>
+              <Line
+                points={previewPolygonPoints}
+                fill={shapeSettings.fill}
+                stroke={shapeSettings.stroke}
+                strokeWidth={shapeSettings.strokeWidth}
+                opacity={Math.max(0.35, shapeSettings.opacity)}
+                closed={previewPolygonPoints.length >= 6}
+                tension={0.25}
+              />
+              {drawingPolygonPoints.map((_, idx) =>
+                idx % 2 === 0 ? (
+                  <Circle
+                    key={idx}
+                    x={drawingPolygonPoints[idx]}
+                    y={drawingPolygonPoints[idx + 1]}
+                    radius={4}
+                    fill="#ffffff"
+                    stroke={shapeSettings.stroke}
+                    strokeWidth={1.8}
+                  />
+                ) : null
+              )}
+            </Group>
+          )}
+
+          {/* Active Freehand Preview */}
+          {freehandPoints && freehandPoints.length >= 4 && (
+            <Line
+              points={freehandPoints}
+              stroke={shapeSettings.stroke}
+              strokeWidth={shapeSettings.strokeWidth}
+              lineCap="round"
+              lineJoin="round"
+              opacity={shapeSettings.opacity}
+              listening={false}
+            />
+          )}
+
+          {/* Active Drag Shape Preview */}
+          {dragShape && (
+            <Group listening={false}>
+              {activeShapeKind === 'rectangle' && (
+                <Rect
+                  x={dragShape.w < 0 ? dragShape.x + dragShape.w : dragShape.x}
+                  y={dragShape.h < 0 ? dragShape.y + dragShape.h : dragShape.y}
+                  width={Math.abs(dragShape.w)}
+                  height={Math.abs(dragShape.h)}
+                  fill={shapeSettings.fill}
+                  stroke={shapeSettings.stroke}
+                  strokeWidth={shapeSettings.strokeWidth}
+                  opacity={shapeSettings.opacity}
+                />
+              )}
+              {activeShapeKind === 'circle' && (
+                <Circle
+                  x={dragShape.x + dragShape.w / 2}
+                  y={dragShape.y + dragShape.h / 2}
+                  radius={Math.max(4, Math.min(Math.abs(dragShape.w), Math.abs(dragShape.h)) / 2)}
+                  fill={shapeSettings.fill}
+                  stroke={shapeSettings.stroke}
+                  strokeWidth={shapeSettings.strokeWidth}
+                  opacity={shapeSettings.opacity}
+                />
+              )}
+              {activeShapeKind === 'ellipse' && (
+                <Ellipse
+                  x={dragShape.x + dragShape.w / 2}
+                  y={dragShape.y + dragShape.h / 2}
+                  radiusX={Math.max(4, Math.abs(dragShape.w) / 2)}
+                  radiusY={Math.max(4, Math.abs(dragShape.h) / 2)}
+                  fill={shapeSettings.fill}
+                  stroke={shapeSettings.stroke}
+                  strokeWidth={shapeSettings.strokeWidth}
+                  opacity={shapeSettings.opacity}
+                />
+              )}
+            </Group>
+          )}
+
+          {/* Drag Selection Box */}
+          {selectionBox.visible && (
+            <Rect
+              x={Math.min(selectionBox.x1, selectionBox.x2)}
+              y={Math.min(selectionBox.y1, selectionBox.y2)}
+              width={Math.abs(selectionBox.x2 - selectionBox.x1)}
+              height={Math.abs(selectionBox.y2 - selectionBox.y1)}
+              fill="rgba(37, 99, 235, 0.12)"
+              stroke="#2563eb"
+              strokeWidth={1}
+              listening={false}
+            />
+          )}
+
+          {/* Resize / Rotate Transformer */}
+          <Transformer
+            ref={trRef}
+            anchorSize={10}
+            anchorCornerRadius={2}
+            borderStroke="#1d4ed8"
+            anchorStroke="#1d4ed8"
+            anchorFill="#ffffff"
+            rotateEnabled
+            boundBoxFunc={(oldBox, newBox) => {
+              if (Math.abs(newBox.width) < 12 || Math.abs(newBox.height) < 12) {
+                return oldBox;
+              }
+              return newBox;
+            }}
+          />
+        </Layer>
+      </Stage>
+
+      {/* Offscreen Export Stage for multi-page PDF generation */}
+      {exportPageState && (
+        <div className="fixed -left-[9999px] -top-[9999px] pointer-events-none">
+          <Stage ref={exportStageRef} width={PAGE_WIDTH} height={PAGE_HEIGHT}>
+            <Layer>
+              <MasterTemplateLayer
+                fields={exportPageState.fields}
+                autoHouseCount={countHouses(exportPageState)}
+                offsets={exportPageState.templateOffsets}
+                unlocked={false}
+                onEditField={() => {}}
+                onOffsetChange={() => {}}
+                isExporting
+              />
+              {getOrderedObjectsForPage(exportPageState).map((obj) => {
+                const gState = getLayerGroupState(
+                  exportPageState,
+                  getObjectLayerGroup(obj)
+                );
+                const effectiveObj = gState.visible ? obj : { ...obj, visible: false };
+                return (
+                  <MapObjectNode
+                    key={obj.id}
+                    obj={effectiveObj}
+                    isSelected={false}
+                    isSingleSelected={false}
+                    isSelectMode={false}
+                    isEditingText={false}
+                    onSelect={() => {}}
+                    onDoubleInteract={() => {}}
+                    onDragStart={() => {}}
+                    onDragMove={() => {}}
+                    onDragEnd={() => {}}
+                    onTransformEnd={() => {}}
+                    onContextMenu={() => {}}
+                    onVertexDrag={() => {}}
+                  />
+                );
+              })}
+            </Layer>
+          </Stage>
+        </div>
+      )}
+
+      {/* Floating Finish / Cancel control while drawing multi-point line or polygon */}
+      {(drawingLinePoints.length >= 2 || drawingPolygonPoints.length >= 2) && (
+        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-slate-900 text-white px-3 py-1.5 rounded-lg shadow-lg text-xs font-medium no-print">
+          <span>
+            {drawingLinePoints.length >= 2
+              ? `Drawing line (${drawingLinePoints.length / 2} pts) · Double-tap to finish`
+              : `Drawing polygon (${drawingPolygonPoints.length / 2} pts) · Double-tap to close`}
+          </span>
+          {(drawingLinePoints.length >= 4 || drawingPolygonPoints.length >= 6) && (
+            <button
+              onClick={drawingLinePoints.length >= 2 ? finishActiveLine : finishActivePolygon}
+              className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded text-xs font-semibold cursor-pointer"
+            >
+              <Check className="w-3.5 h-3.5" />
+              Finish
+            </button>
+          )}
+          <button
+            onClick={() => {
+              setDrawingLinePoints([]);
+              setDrawingPolygonPoints([]);
+              setHoverPoint(null);
+            }}
+            className="flex items-center gap-1 bg-slate-700 hover:bg-slate-600 text-white px-2 py-1 rounded text-xs cursor-pointer"
+            title="Cancel"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Inline Text Editor Overlay (Supports Urdu RTL & Mobile Keyboard) */}
+      {editingTextObj && (
+        <div
+          className="absolute z-30 no-print"
+          style={{
+            left: Math.max(8, editingTextObj.x * zoom + panX),
+            top: Math.max(8, editingTextObj.y * zoom + panY),
+          }}
+        >
+          <textarea
+            ref={textInputRef}
+            dir={editingTextObj.direction}
+            value={editingTextObj.text}
+            placeholder={
+              editingTextObj.direction === 'rtl' ? 'یہاں لکھیں...' : 'Type text...'
+            }
+            onChange={(e) => {
+              const val = e.target.value;
+              const isUrdu = /[\u0600-\u06FF\u0750-\u077F]/.test(val);
+              updateObject(
+                editingTextObj.id,
+                {
+                  text: val,
+                  direction: isUrdu ? 'rtl' : editingTextObj.direction,
+                  fontFamily:
+                    isUrdu && !editingTextObj.fontFamily.includes('Urdu')
+                      ? '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif'
+                      : editingTextObj.fontFamily,
+                },
+                false
+              );
+            }}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') {
+                commitTextEdit();
+              } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+                commitTextEdit();
+              }
+            }}
+            onBlur={commitTextEdit}
+            style={{
+              fontSize: `${Math.max(13, editingTextObj.fontSize * zoom)}px`,
+              fontFamily: editingTextObj.fontFamily,
+              fontWeight: editingTextObj.fontStyle.includes('bold') ? 700 : 400,
+              fontStyle: editingTextObj.fontStyle.includes('italic') ? 'italic' : 'normal',
+              color: editingTextObj.fill,
+              width: `${Math.max(150, editingTextObj.width * zoom)}px`,
+              minHeight: `${Math.max(38, editingTextObj.fontSize * zoom * 2.2)}px`,
+              textAlign: editingTextObj.direction === 'rtl' ? 'right' : editingTextObj.align,
+              lineHeight: editingTextObj.direction === 'rtl' ? 1.7 : 1.3,
+            }}
+            className="bg-white/95 border-2 border-blue-600 rounded px-2 py-1 shadow-lg outline-none resize"
+          />
+          <div className="flex items-center gap-1 mt-1">
+            <button
+              onMouseDown={(e) => {
+                e.preventDefault();
+                updateObject(
+                  editingTextObj.id,
+                  {
+                    direction: editingTextObj.direction === 'rtl' ? 'ltr' : 'rtl',
+                    fontFamily:
+                      editingTextObj.direction === 'rtl'
+                        ? '"DM Sans", sans-serif'
+                        : '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif',
+                  },
+                  false
+                );
+              }}
+              className="px-2 py-0.5 text-[11px] font-medium bg-white border border-slate-300 rounded shadow-sm text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              {editingTextObj.direction === 'rtl' ? 'Switch EN' : 'اردو RTL'}
+            </button>
+            <button
+              onMouseDown={(e) => {
+                e.preventDefault();
+                commitTextEdit();
+              }}
+              className="px-2.5 py-0.5 text-[11px] font-semibold bg-blue-600 text-white rounded shadow-sm hover:bg-blue-700 cursor-pointer"
+            >
+              Done
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Inline Template Field Editor Overlay */}
+      {editingTemplateField && editingTemplateField.field === 'direction' && (
+        <>
+          <div
+            className="fixed inset-0 z-20 no-print"
+            onMouseDown={() => setEditingTemplateField(null)}
+            onTouchStart={() => setEditingTemplateField(null)}
+          />
+          <div
+            className="absolute z-30 no-print"
+            style={{
+              left: Math.max(
+                8,
+                Math.min(
+                  editingTemplateField.rect.x * zoom + panX - 180,
+                  viewportSize.width - 248
+                )
+              ),
+              top: Math.max(
+                8,
+                Math.min(
+                  editingTemplateField.rect.y * zoom + panY,
+                  viewportSize.height - 92
+                )
+              ),
+            }}
+          >
+            <div className="w-[238px] bg-white border-2 border-blue-700 rounded-lg shadow-xl p-2">
+              <div className="text-[11px] font-bold text-slate-600 mb-1.5 px-0.5">
+                Map Direction
+              </div>
+              <div className="grid grid-cols-4 gap-1">
+                {DIRECTION_OPTIONS.map((opt) => {
+                  const active = (activePage.fields.direction || 'N') === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      onClick={() => {
+                        updateTemplateField('direction', opt.value);
+                        setEditingTemplateField(null);
+                      }}
+                      className={`px-1 py-1.5 rounded border text-center cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-[#24457c] border-[#1d3c78] text-white'
+                          : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-blue-50 hover:border-blue-300'
+                      }`}
+                    >
+                      <div className="text-xs font-bold leading-none">{opt.value}</div>
+                      <div className="text-[9px] font-medium mt-0.5 opacity-90">
+                        {opt.label}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </>
+      )}
+
+      {editingTemplateField && editingTemplateField.field !== 'direction' && (
+        <div
+          className="absolute z-30 no-print"
+          style={{
+            left: Math.max(
+              8,
+              Math.min(editingTemplateField.rect.x * zoom + panX, viewportSize.width - 240)
+            ),
+            top: Math.max(8, editingTemplateField.rect.y * zoom + panY),
+          }}
+        >
+          <div className="flex items-center gap-1 bg-white border-2 border-blue-700 rounded shadow-xl p-1">
+            <span className="text-[10px] font-semibold text-slate-500 px-1 whitespace-nowrap">
+              {editingTemplateField.label}
+            </span>
+            <input
+              ref={templateInputRef}
+              type="text"
+              value={activePage.fields[editingTemplateField.field as keyof TemplateFields] || ''}
+              placeholder={
+                editingTemplateField.field === 'housesOverride'
+                  ? `Auto (${autoHouseCount})`
+                  : 'Enter value'
+              }
+              onChange={(e) =>
+                updateTemplateField(
+                  editingTemplateField.field as keyof TemplateFields,
+                  e.target.value
+                )
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === 'Escape') {
+                  setEditingTemplateField(null);
+                }
+              }}
+              onBlur={() => setEditingTemplateField(null)}
+              className="w-40 px-2 py-1 text-xs font-semibold text-slate-900 bg-slate-50 rounded outline-none border border-slate-200 focus:border-blue-500"
+            />
+            {editingTemplateField.field === 'housesOverride' &&
+              activePage.fields.housesOverride !== '' && (
+                <button
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    updateTemplateField('housesOverride', '');
+                    setEditingTemplateField(null);
+                  }}
+                  className="px-1.5 py-1 text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-700 rounded cursor-pointer"
+                >
+                  Auto
+                </button>
+              )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+});
