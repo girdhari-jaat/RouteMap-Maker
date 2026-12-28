@@ -86,7 +86,7 @@ export default function App() {
   };
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-slate-100 overflow-hidden">
+    <div className="fixed inset-0 h-dvh w-full flex flex-col bg-slate-100 overflow-hidden">
       {/* Top diagrams.net-style Toolbar */}
       <TopToolbar
         onZoomIn={handleZoomIn}

@@ -22,6 +22,7 @@ import {
 import { Check, X } from 'lucide-react';
 import {
   DIRECTION_OPTIONS,
+  DRAW_AREA,
   GRID_SIZE,
   PAGE_HEIGHT,
   PAGE_WIDTH,
@@ -143,6 +144,23 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const snapValue = useCallback(
     (v: number) => (snapToGrid ? Math.round(v / GRID_SIZE) * GRID_SIZE : v),
     [snapToGrid]
+  );
+
+  const DRAW_MAX_X = DRAW_AREA.x + DRAW_AREA.width;
+  const DRAW_MAX_Y = DRAW_AREA.y + DRAW_AREA.height;
+
+  const isInsideDrawArea = useCallback(
+    (x: number, y: number) =>
+      x >= DRAW_AREA.x && x <= DRAW_MAX_X && y >= DRAW_AREA.y && y <= DRAW_MAX_Y,
+    [DRAW_MAX_X, DRAW_MAX_Y]
+  );
+
+  const clampToDrawArea = useCallback(
+    (x: number, y: number, padX = 0, padY = padX) => ({
+      x: Math.max(DRAW_AREA.x + padX, Math.min(DRAW_MAX_X - padX, x)),
+      y: Math.max(DRAW_AREA.y + padY, Math.min(DRAW_MAX_Y - padY, y)),
+    }),
+    [DRAW_MAX_X, DRAW_MAX_Y]
   );
 
   const fitToScreen = useCallback(() => {
@@ -540,6 +558,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
 
     if (!clickedEmpty) return;
 
+    // Block placing objects or starting lines/shapes outside the white working area
+    if (!isInsideDrawArea(pt.x, pt.y)) {
+      return;
+    }
+
+    const clampedPt = clampToDrawArea(sx, sy);
+
     // Check double-tap on empty canvas to finish line or polygon
     const now = Date.now();
     const isDoubleTap =
@@ -558,11 +583,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         setEditingTextId(null);
         return;
       }
+      const textX = Math.max(DRAW_AREA.x, Math.min(DRAW_MAX_X - 120, clampedPt.x));
+      const textY = Math.max(DRAW_AREA.y, Math.min(DRAW_MAX_Y - 34, clampedPt.y));
       const newText: TextObject = {
         id: generateId('text'),
         type: 'text',
-        x: Math.max(20, Math.min(PAGE_WIDTH - 120, sx)),
-        y: Math.max(20, Math.min(PAGE_HEIGHT - 40, sy)),
+        x: textX,
+        y: textY,
         text: '',
         fontSize: textSettings.fontSize,
         fontFamily: textSettings.fontFamily,
@@ -588,20 +615,24 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
 
     // ========== CONTINUOUS HOUSE TOOL ==========
     if (toolMode === 'HOUSE') {
-      addHouseAt(sx, sy);
+      const hPad = activePage.houseSettings.size / 2;
+      const hp = clampToDrawArea(sx, sy, hPad);
+      addHouseAt(hp.x, hp.y);
       return;
     }
 
     // ========== CONTINUOUS SYMBOL TOOL ==========
     if (toolMode === 'SYMBOL') {
       const meta = SYMBOL_LIBRARY.find((m) => m.kind === activeSymbolKind);
+      const symSize = meta?.defaultSize || 28;
+      const sp = clampToDrawArea(sx, sy, symSize / 2);
       const sym: SymbolObject = {
         id: generateId('sym'),
         type: 'symbol',
         symbolKind: activeSymbolKind,
-        x: sx,
-        y: sy,
-        size: meta?.defaultSize || 28,
+        x: sp.x,
+        y: sp.y,
+        size: symSize,
         label: activeSymbolKind === 'settlement' ? 'Settlement' : '',
         labelFontSize: 11,
         labelDirection: 'ltr',
@@ -622,8 +653,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         finishActiveLine();
         return;
       }
-      setDrawingLinePoints((prev) => [...prev, sx, sy]);
-      setHoverPoint({ x: sx, y: sy });
+      setDrawingLinePoints((prev) => [...prev, clampedPt.x, clampedPt.y]);
+      setHoverPoint({ x: clampedPt.x, y: clampedPt.y });
       return;
     }
 
@@ -634,12 +665,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
           finishActivePolygon();
           return;
         }
-        setDrawingPolygonPoints((prev) => [...prev, sx, sy]);
-        setHoverPoint({ x: sx, y: sy });
+        setDrawingPolygonPoints((prev) => [...prev, clampedPt.x, clampedPt.y]);
+        setHoverPoint({ x: clampedPt.x, y: clampedPt.y });
       } else if (activeShapeKind === 'freehand') {
-        setFreehandPoints([pt.x, pt.y]);
+        const fp = clampToDrawArea(pt.x, pt.y);
+        setFreehandPoints([fp.x, fp.y]);
       } else {
-        setDragShape({ x: sx, y: sy, w: 0, h: 0 });
+        setDragShape({ x: clampedPt.x, y: clampedPt.y, w: 0, h: 0 });
       }
     }
   };
@@ -691,23 +723,26 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       return;
     }
 
+    const clampedHover = clampToDrawArea(snapValue(pt.x), snapValue(pt.y));
+
     if (toolMode === 'LINE' && drawingLinePoints.length > 0) {
-      setHoverPoint({ x: snapValue(pt.x), y: snapValue(pt.y) });
+      setHoverPoint(clampedHover);
       return;
     }
 
     if (toolMode === 'SHAPE') {
       if (activeShapeKind === 'polygon' && drawingPolygonPoints.length > 0) {
-        setHoverPoint({ x: snapValue(pt.x), y: snapValue(pt.y) });
+        setHoverPoint(clampedHover);
       } else if (activeShapeKind === 'freehand' && freehandPoints) {
-        setFreehandPoints((prev) => (prev ? [...prev, pt.x, pt.y] : null));
+        const fp = clampToDrawArea(pt.x, pt.y);
+        setFreehandPoints((prev) => (prev ? [...prev, fp.x, fp.y] : null));
       } else if (dragShape) {
         setDragShape((prev) =>
           prev
             ? {
                 ...prev,
-                w: snapValue(pt.x) - prev.x,
-                h: snapValue(pt.y) - prev.y,
+                w: clampedHover.x - prev.x,
+                h: clampedHover.y - prev.y,
               }
             : null
         );
@@ -842,7 +877,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     [selectedIds, setSelectedIds]
   );
 
-  // Smart alignment guides while dragging
+  // Smart alignment guides while dragging (clamped strictly inside DRAW_AREA)
   const handleObjDragMove = useCallback(
     (obj: MapObject, e: Konva.KonvaEventObject<DragEvent>) => {
       const node = e.target;
@@ -869,24 +904,33 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         if (activeGuides.length >= 2) break;
       }
 
-      node.x(nx);
-      node.y(ny);
+      const pad =
+        obj.type === 'house' || obj.type === 'symbol' ? obj.size / 2 : 0;
+      const clamped = clampToDrawArea(nx, ny, pad);
+
+      node.x(clamped.x);
+      node.y(clamped.y);
       setGuides(activeGuides);
     },
-    [activePage.objects, snapToGrid]
+    [activePage.objects, snapToGrid, clampToDrawArea]
   );
 
   const handleObjDragEnd = useCallback(
     (obj: MapObject, e: Konva.KonvaEventObject<DragEvent>) => {
       setGuides([]);
       const node = e.target;
-      const nx = Math.round(node.x());
-      const ny = Math.round(node.y());
+      const pad =
+        obj.type === 'house' || obj.type === 'symbol' ? obj.size / 2 : 0;
+      const clamped = clampToDrawArea(Math.round(node.x()), Math.round(node.y()), pad);
+      const nx = clamped.x;
+      const ny = clamped.y;
+      node.x(nx);
+      node.y(ny);
       if (nx !== obj.x || ny !== obj.y) {
         updateObject(obj.id, { x: nx, y: ny }, true);
       }
     },
-    [updateObject]
+    [updateObject, clampToDrawArea]
   );
 
   const handleObjTransformEnd = useCallback(
@@ -953,43 +997,49 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         pushHistorySnapshot(activePage.id);
         dragMoveSnapshotDone.current = true;
       }
+      const absClamped = clampToDrawArea(
+        obj.x + snapValue(vx),
+        obj.y + snapValue(vy)
+      );
       const nextPoints = [...obj.points];
-      nextPoints[vertexIndex * 2] = snapValue(vx);
-      nextPoints[vertexIndex * 2 + 1] = snapValue(vy);
+      nextPoints[vertexIndex * 2] = absClamped.x - obj.x;
+      nextPoints[vertexIndex * 2 + 1] = absClamped.y - obj.y;
       updateObject(id, { points: nextPoints }, false);
       if (commit) dragMoveSnapshotDone.current = false;
     },
-    [activePage.objects, activePage.id, pushHistorySnapshot, snapValue, updateObject]
+    [activePage.objects, activePage.id, pushHistorySnapshot, snapValue, clampToDrawArea, updateObject]
   );
 
-  // Subtle drawing area grid lines (only visible on screen, never exported)
+  // Subtle drawing area grid lines clipped to DRAW_AREA (only visible on screen, never exported)
   const gridLines = useMemo(() => {
     if (!showGrid) return null;
     const lines: React.ReactNode[] = [];
-    for (let x = 0; x <= PAGE_WIDTH; x += GRID_SIZE) {
+    const startX = Math.ceil(DRAW_AREA.x / GRID_SIZE) * GRID_SIZE;
+    const startY = Math.ceil(DRAW_AREA.y / GRID_SIZE) * GRID_SIZE;
+    for (let x = startX; x <= DRAW_MAX_X; x += GRID_SIZE) {
       lines.push(
         <Line
           key={`vx-${x}`}
-          points={[x, 0, x, PAGE_HEIGHT]}
-          stroke={x % (GRID_SIZE * 4) === 0 ? 'rgba(148,163,184,0.28)' : 'rgba(148,163,184,0.14)'}
+          points={[x, DRAW_AREA.y, x, DRAW_MAX_Y]}
+          stroke={x % (GRID_SIZE * 4) === 0 ? 'rgba(148,163,184,0.3)' : 'rgba(148,163,184,0.16)'}
           strokeWidth={0.75}
           listening={false}
         />
       );
     }
-    for (let y = 0; y <= PAGE_HEIGHT; y += GRID_SIZE) {
+    for (let y = startY; y <= DRAW_MAX_Y; y += GRID_SIZE) {
       lines.push(
         <Line
           key={`hy-${y}`}
-          points={[0, y, PAGE_WIDTH, y]}
-          stroke={y % (GRID_SIZE * 4) === 0 ? 'rgba(148,163,184,0.28)' : 'rgba(148,163,184,0.14)'}
+          points={[DRAW_AREA.x, y, DRAW_MAX_X, y]}
+          stroke={y % (GRID_SIZE * 4) === 0 ? 'rgba(148,163,184,0.3)' : 'rgba(148,163,184,0.16)'}
           strokeWidth={0.75}
           listening={false}
         />
       );
     }
     return lines;
-  }, [showGrid]);
+  }, [showGrid, DRAW_MAX_X, DRAW_MAX_Y]);
 
   // Active inline text editing object
   const editingTextObj = useMemo(() => {
@@ -1079,8 +1129,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
           {gridLines}
         </Layer>
 
-        {/* Objects Layer (grouped & ordered by page layerOrder) */}
-        <Layer name="objects-layer">
+        {/* Objects Layer (grouped & ordered by page layerOrder, hard-clipped to working area) */}
+        <Layer
+          name="objects-layer"
+          clipX={DRAW_AREA.x}
+          clipY={DRAW_AREA.y}
+          clipWidth={DRAW_AREA.width}
+          clipHeight={DRAW_AREA.height}
+        >
           {getOrderedObjectsForPage(activePage).map((obj) => {
             const gState = getLayerGroupState(activePage, getObjectLayerGroup(obj));
             const effectiveObj =
@@ -1138,130 +1194,139 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
             )
           )}
 
-          {/* Active Multi-Point Line Preview */}
-          {previewLinePoints.length >= 2 && (
-            <Group listening={false}>
-              {lineSettings.arrowEnd || lineSettings.arrowStart ? (
-                <Arrow
-                  points={previewLinePoints}
-                  stroke={lineSettings.stroke}
-                  fill={lineSettings.stroke}
-                  strokeWidth={lineSettings.strokeWidth}
-                  dash={getDashArray(lineSettings.lineStyle, lineSettings.strokeWidth)}
-                  pointerAtBeginning={lineSettings.arrowStart}
-                  pointerAtEnding={lineSettings.arrowEnd}
-                  tension={lineSettings.tension}
-                  opacity={0.85}
-                />
-              ) : (
-                <Line
-                  points={previewLinePoints}
-                  stroke={lineSettings.stroke}
-                  strokeWidth={lineSettings.strokeWidth}
-                  dash={getDashArray(lineSettings.lineStyle, lineSettings.strokeWidth)}
-                  tension={lineSettings.tension}
-                  lineCap="round"
-                  lineJoin="round"
-                  opacity={0.85}
-                />
-              )}
-              {drawingLinePoints.map((_, idx) =>
-                idx % 2 === 0 ? (
-                  <Circle
-                    key={idx}
-                    x={drawingLinePoints[idx]}
-                    y={drawingLinePoints[idx + 1]}
-                    radius={4}
-                    fill="#ffffff"
+          {/* Active Drawing Previews (clipped strictly inside DRAW_AREA) */}
+          <Group
+            clipX={DRAW_AREA.x}
+            clipY={DRAW_AREA.y}
+            clipWidth={DRAW_AREA.width}
+            clipHeight={DRAW_AREA.height}
+            listening={false}
+          >
+            {/* Active Multi-Point Line Preview */}
+            {previewLinePoints.length >= 2 && (
+              <Group listening={false}>
+                {lineSettings.arrowEnd || lineSettings.arrowStart ? (
+                  <Arrow
+                    points={previewLinePoints}
                     stroke={lineSettings.stroke}
-                    strokeWidth={1.8}
+                    fill={lineSettings.stroke}
+                    strokeWidth={lineSettings.strokeWidth}
+                    dash={getDashArray(lineSettings.lineStyle, lineSettings.strokeWidth)}
+                    pointerAtBeginning={lineSettings.arrowStart}
+                    pointerAtEnding={lineSettings.arrowEnd}
+                    tension={lineSettings.tension}
+                    opacity={0.85}
                   />
-                ) : null
-              )}
-            </Group>
-          )}
+                ) : (
+                  <Line
+                    points={previewLinePoints}
+                    stroke={lineSettings.stroke}
+                    strokeWidth={lineSettings.strokeWidth}
+                    dash={getDashArray(lineSettings.lineStyle, lineSettings.strokeWidth)}
+                    tension={lineSettings.tension}
+                    lineCap="round"
+                    lineJoin="round"
+                    opacity={0.85}
+                  />
+                )}
+                {drawingLinePoints.map((_, idx) =>
+                  idx % 2 === 0 ? (
+                    <Circle
+                      key={idx}
+                      x={drawingLinePoints[idx]}
+                      y={drawingLinePoints[idx + 1]}
+                      radius={4}
+                      fill="#ffffff"
+                      stroke={lineSettings.stroke}
+                      strokeWidth={1.8}
+                    />
+                  ) : null
+                )}
+              </Group>
+            )}
 
-          {/* Active Polygon Preview */}
-          {previewPolygonPoints.length >= 2 && (
-            <Group listening={false}>
+            {/* Active Polygon Preview */}
+            {previewPolygonPoints.length >= 2 && (
+              <Group listening={false}>
+                <Line
+                  points={previewPolygonPoints}
+                  fill={shapeSettings.fill}
+                  stroke={shapeSettings.stroke}
+                  strokeWidth={shapeSettings.strokeWidth}
+                  opacity={Math.max(0.35, shapeSettings.opacity)}
+                  closed={previewPolygonPoints.length >= 6}
+                  tension={0.25}
+                />
+                {drawingPolygonPoints.map((_, idx) =>
+                  idx % 2 === 0 ? (
+                    <Circle
+                      key={idx}
+                      x={drawingPolygonPoints[idx]}
+                      y={drawingPolygonPoints[idx + 1]}
+                      radius={4}
+                      fill="#ffffff"
+                      stroke={shapeSettings.stroke}
+                      strokeWidth={1.8}
+                    />
+                  ) : null
+                )}
+              </Group>
+            )}
+
+            {/* Active Freehand Preview */}
+            {freehandPoints && freehandPoints.length >= 4 && (
               <Line
-                points={previewPolygonPoints}
-                fill={shapeSettings.fill}
+                points={freehandPoints}
                 stroke={shapeSettings.stroke}
                 strokeWidth={shapeSettings.strokeWidth}
-                opacity={Math.max(0.35, shapeSettings.opacity)}
-                closed={previewPolygonPoints.length >= 6}
-                tension={0.25}
+                lineCap="round"
+                lineJoin="round"
+                opacity={shapeSettings.opacity}
+                listening={false}
               />
-              {drawingPolygonPoints.map((_, idx) =>
-                idx % 2 === 0 ? (
-                  <Circle
-                    key={idx}
-                    x={drawingPolygonPoints[idx]}
-                    y={drawingPolygonPoints[idx + 1]}
-                    radius={4}
-                    fill="#ffffff"
+            )}
+
+            {/* Active Drag Shape Preview */}
+            {dragShape && (
+              <Group listening={false}>
+                {activeShapeKind === 'rectangle' && (
+                  <Rect
+                    x={dragShape.w < 0 ? dragShape.x + dragShape.w : dragShape.x}
+                    y={dragShape.h < 0 ? dragShape.y + dragShape.h : dragShape.y}
+                    width={Math.abs(dragShape.w)}
+                    height={Math.abs(dragShape.h)}
+                    fill={shapeSettings.fill}
                     stroke={shapeSettings.stroke}
-                    strokeWidth={1.8}
+                    strokeWidth={shapeSettings.strokeWidth}
+                    opacity={shapeSettings.opacity}
                   />
-                ) : null
-              )}
-            </Group>
-          )}
-
-          {/* Active Freehand Preview */}
-          {freehandPoints && freehandPoints.length >= 4 && (
-            <Line
-              points={freehandPoints}
-              stroke={shapeSettings.stroke}
-              strokeWidth={shapeSettings.strokeWidth}
-              lineCap="round"
-              lineJoin="round"
-              opacity={shapeSettings.opacity}
-              listening={false}
-            />
-          )}
-
-          {/* Active Drag Shape Preview */}
-          {dragShape && (
-            <Group listening={false}>
-              {activeShapeKind === 'rectangle' && (
-                <Rect
-                  x={dragShape.w < 0 ? dragShape.x + dragShape.w : dragShape.x}
-                  y={dragShape.h < 0 ? dragShape.y + dragShape.h : dragShape.y}
-                  width={Math.abs(dragShape.w)}
-                  height={Math.abs(dragShape.h)}
-                  fill={shapeSettings.fill}
-                  stroke={shapeSettings.stroke}
-                  strokeWidth={shapeSettings.strokeWidth}
-                  opacity={shapeSettings.opacity}
-                />
-              )}
-              {activeShapeKind === 'circle' && (
-                <Circle
-                  x={dragShape.x + dragShape.w / 2}
-                  y={dragShape.y + dragShape.h / 2}
-                  radius={Math.max(4, Math.min(Math.abs(dragShape.w), Math.abs(dragShape.h)) / 2)}
-                  fill={shapeSettings.fill}
-                  stroke={shapeSettings.stroke}
-                  strokeWidth={shapeSettings.strokeWidth}
-                  opacity={shapeSettings.opacity}
-                />
-              )}
-              {activeShapeKind === 'ellipse' && (
-                <Ellipse
-                  x={dragShape.x + dragShape.w / 2}
-                  y={dragShape.y + dragShape.h / 2}
-                  radiusX={Math.max(4, Math.abs(dragShape.w) / 2)}
-                  radiusY={Math.max(4, Math.abs(dragShape.h) / 2)}
-                  fill={shapeSettings.fill}
-                  stroke={shapeSettings.stroke}
-                  strokeWidth={shapeSettings.strokeWidth}
-                  opacity={shapeSettings.opacity}
-                />
-              )}
-            </Group>
-          )}
+                )}
+                {activeShapeKind === 'circle' && (
+                  <Circle
+                    x={dragShape.x + dragShape.w / 2}
+                    y={dragShape.y + dragShape.h / 2}
+                    radius={Math.max(4, Math.min(Math.abs(dragShape.w), Math.abs(dragShape.h)) / 2)}
+                    fill={shapeSettings.fill}
+                    stroke={shapeSettings.stroke}
+                    strokeWidth={shapeSettings.strokeWidth}
+                    opacity={shapeSettings.opacity}
+                  />
+                )}
+                {activeShapeKind === 'ellipse' && (
+                  <Ellipse
+                    x={dragShape.x + dragShape.w / 2}
+                    y={dragShape.y + dragShape.h / 2}
+                    radiusX={Math.max(4, Math.abs(dragShape.w) / 2)}
+                    radiusY={Math.max(4, Math.abs(dragShape.h) / 2)}
+                    fill={shapeSettings.fill}
+                    stroke={shapeSettings.stroke}
+                    strokeWidth={shapeSettings.strokeWidth}
+                    opacity={shapeSettings.opacity}
+                  />
+                )}
+              </Group>
+            )}
+          </Group>
 
           {/* Drag Selection Box */}
           {selectionBox.visible && (
@@ -1310,31 +1375,38 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                 onOffsetChange={() => {}}
                 isExporting
               />
-              {getOrderedObjectsForPage(exportPageState).map((obj) => {
-                const gState = getLayerGroupState(
-                  exportPageState,
-                  getObjectLayerGroup(obj)
-                );
-                const effectiveObj = gState.visible ? obj : { ...obj, visible: false };
-                return (
-                  <MapObjectNode
-                    key={obj.id}
-                    obj={effectiveObj}
-                    isSelected={false}
-                    isSingleSelected={false}
-                    isSelectMode={false}
-                    isEditingText={false}
-                    onSelect={() => {}}
-                    onDoubleInteract={() => {}}
-                    onDragStart={() => {}}
-                    onDragMove={() => {}}
-                    onDragEnd={() => {}}
-                    onTransformEnd={() => {}}
-                    onContextMenu={() => {}}
-                    onVertexDrag={() => {}}
-                  />
-                );
-              })}
+              <Group
+                clipX={DRAW_AREA.x}
+                clipY={DRAW_AREA.y}
+                clipWidth={DRAW_AREA.width}
+                clipHeight={DRAW_AREA.height}
+              >
+                {getOrderedObjectsForPage(exportPageState).map((obj) => {
+                  const gState = getLayerGroupState(
+                    exportPageState,
+                    getObjectLayerGroup(obj)
+                  );
+                  const effectiveObj = gState.visible ? obj : { ...obj, visible: false };
+                  return (
+                    <MapObjectNode
+                      key={obj.id}
+                      obj={effectiveObj}
+                      isSelected={false}
+                      isSingleSelected={false}
+                      isSelectMode={false}
+                      isEditingText={false}
+                      onSelect={() => {}}
+                      onDoubleInteract={() => {}}
+                      onDragStart={() => {}}
+                      onDragMove={() => {}}
+                      onDragEnd={() => {}}
+                      onTransformEnd={() => {}}
+                      onContextMenu={() => {}}
+                      onVertexDrag={() => {}}
+                    />
+                  );
+                })}
+              </Group>
             </Layer>
           </Stage>
         </div>

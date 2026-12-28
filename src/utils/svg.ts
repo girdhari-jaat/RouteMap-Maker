@@ -8,6 +8,7 @@ import {
 import {
   DEFAULT_TEMPLATE_FIELDS,
   DEFAULT_TEMPLATE_OFFSETS,
+  DRAW_AREA,
   HEADER_PANEL_SIZE,
   INFO_PANEL_SIZE,
   LEGEND_ITEMS,
@@ -476,10 +477,15 @@ export function exportPageToSvg(page: MapPage): string {
   <title>${escXml(page.fields.villageName || page.name)} — RouteMap Maker</title>
   <metadata id="${METADATA_ID}"><![CDATA[${safeJson}]]></metadata>
   <defs>
+    <clipPath id="draw-area-clip">
+      <rect x="${DRAW_AREA.x}" y="${DRAW_AREA.y}" width="${DRAW_AREA.width}" height="${DRAW_AREA.height}"/>
+    </clipPath>
     ${Array.from(markerDefs.values()).join('\n    ')}
   </defs>
   ${renderTemplateSvg(page)}
-  ${layerGroupsMarkup}
+  <g clip-path="url(#draw-area-clip)">
+    ${layerGroupsMarkup}
+  </g>
 </svg>`;
 }
 

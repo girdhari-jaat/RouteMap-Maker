@@ -42,7 +42,7 @@ export const PageBar: React.FC = () => {
   };
 
   return (
-    <footer className="h-10 bg-slate-50 border-t border-slate-200 px-2 flex items-center justify-between gap-2 shrink-0 no-print">
+    <footer className="min-h-[42px] bg-slate-50 border-t border-slate-200 px-2 pb-[env(safe-area-inset-bottom,0px)] flex items-center justify-between gap-2 shrink-0 z-20 relative no-print">
       <div className="flex items-center gap-1 min-w-0 overflow-x-auto editor-scroll">
         <button
           onClick={goPrev}

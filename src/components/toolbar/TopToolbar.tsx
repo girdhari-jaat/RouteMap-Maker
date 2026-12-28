@@ -156,7 +156,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
     'flex items-center justify-center min-w-[34px] h-[34px] rounded-md bg-blue-50 text-blue-700 border border-blue-200 transition-colors cursor-pointer shrink-0';
 
   return (
-    <header className="h-12 bg-white border-b border-slate-200 px-2 flex items-center justify-between gap-1.5 z-40 shrink-0 no-print">
+    <header className="min-h-12 bg-white border-b border-slate-200 px-2 pt-[env(safe-area-inset-top,0px)] flex items-center justify-between gap-1.5 z-40 shrink-0 no-print">
       <input
         ref={importInputRef}
         type="file"
