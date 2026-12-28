@@ -62,6 +62,25 @@ export const DIRECTION_OPTIONS: Array<{
   { value: 'W', label: 'West', rotation: 270 },
 ];
 
+export function getCompassOrientation(direction: MapDirection = 'N'): {
+  top: MapDirection;
+  right: MapDirection;
+  bottom: MapDirection;
+  left: MapDirection;
+  northAngle: number;
+} {
+  switch (direction) {
+    case 'E':
+      return { top: 'E', right: 'S', bottom: 'W', left: 'N', northAngle: -90 };
+    case 'S':
+      return { top: 'S', right: 'W', bottom: 'N', left: 'E', northAngle: 180 };
+    case 'W':
+      return { top: 'W', right: 'N', bottom: 'E', left: 'S', northAngle: 90 };
+    default:
+      return { top: 'N', right: 'E', bottom: 'S', left: 'W', northAngle: 0 };
+  }
+}
+
 export const DEFAULT_TEMPLATE_FIELDS: TemplateFields = {
   uc: '',
   aic: '',
@@ -91,8 +110,8 @@ export const LINE_PRESETS: Record<LineKind, LinePreset> = {
   road: {
     kind: 'road',
     label: 'Road',
-    stroke: '#7d4483',
-    strokeWidth: 7,
+    stroke: '#4f6372',
+    strokeWidth: 11,
     lineStyle: 'solid',
     dash: [],
     arrowStart: false,
@@ -148,6 +167,46 @@ export const LINE_PRESETS: Record<LineKind, LinePreset> = {
     arrowStart: false,
     arrowEnd: true,
   },
+  arrow_line: {
+    kind: 'arrow_line',
+    label: 'Arrow',
+    stroke: '#1d56a8',
+    strokeWidth: 2.5,
+    lineStyle: 'solid',
+    dash: [],
+    arrowStart: false,
+    arrowEnd: true,
+  },
+  watercourse: {
+    kind: 'watercourse',
+    label: 'Watercourse',
+    stroke: '#5eead4',
+    strokeWidth: 10,
+    lineStyle: 'solid',
+    dash: [],
+    arrowStart: false,
+    arrowEnd: false,
+  },
+  canal: {
+    kind: 'canal',
+    label: 'Canal',
+    stroke: '#1d4ed8',
+    strokeWidth: 10,
+    lineStyle: 'solid',
+    dash: [],
+    arrowStart: false,
+    arrowEnd: false,
+  },
+  railway: {
+    kind: 'railway',
+    label: 'Railway',
+    stroke: '#111827',
+    strokeWidth: 9,
+    lineStyle: 'solid',
+    dash: [],
+    arrowStart: false,
+    arrowEnd: false,
+  },
 };
 
 export const LINE_ORDER: LineKind[] = [
@@ -157,6 +216,7 @@ export const LINE_ORDER: LineKind[] = [
   'area_boundary',
   'team_boundary',
   'footprint',
+  'arrow_line',
 ];
 
 export function getDashArray(style: LineStyle, strokeWidth: number): number[] {
@@ -185,12 +245,12 @@ export const SYMBOL_LIBRARY: SymbolMeta[] = [
   { kind: 'shop', label: 'Shop', defaultSize: 24 },
   { kind: 'mosque', label: 'Mosque', defaultSize: 26 },
   { kind: 'dargah', label: 'Dargah/Mazar', defaultSize: 26 },
-  { kind: 'temple', label: 'Temple', defaultSize: 26 },
-  { kind: 'school', label: 'School', defaultSize: 28 },
+  { kind: 'temple', label: 'Temple', defaultSize: 36 },
+  { kind: 'school', label: 'School', defaultSize: 36 },
   { kind: 'madarsa', label: 'Madarsa', defaultSize: 34, supportsLabel: true },
-  { kind: 'health_house', label: 'Health House', defaultSize: 28 },
-  { kind: 'health_facility', label: 'TSC', defaultSize: 34, supportsLabel: true },
-  { kind: 'mmp', label: 'MMP', defaultSize: 32 },
+  { kind: 'health_house', label: 'Health House', defaultSize: 36 },
+  { kind: 'health_facility', label: 'TSC', defaultSize: 36, supportsLabel: true },
+  { kind: 'mmp', label: 'MMP', defaultSize: 36 },
   { kind: 'brick_kiln', label: 'Brick Kiln', defaultSize: 36, supportsLabel: true },
   { kind: 'start_house', label: 'Start House', defaultSize: 26 },
   { kind: 'end_house', label: 'End House', defaultSize: 26 },
@@ -198,8 +258,8 @@ export const SYMBOL_LIBRARY: SymbolMeta[] = [
   { kind: 'tree_2', label: 'Tree 2', defaultSize: 30 },
   { kind: 'flower', label: 'Flower', defaultSize: 28 },
   { kind: 'garden', label: 'Garden', defaultSize: 42, supportsLabel: true },
-  { kind: 'hill', label: 'Hill', defaultSize: 44, supportsLabel: true },
-  { kind: 'pond', label: 'Pond', defaultSize: 40, supportsLabel: true },
+  { kind: 'hill', label: 'Hill', defaultSize: 72, supportsLabel: true },
+  { kind: 'pond', label: 'Pond', defaultSize: 56, supportsLabel: true },
   { kind: 'watercourse', label: 'Watercourse', defaultSize: 42, supportsLabel: true },
   { kind: 'canal', label: 'Canal', defaultSize: 44, supportsLabel: true },
   { kind: 'water_tank', label: 'Water Tank', defaultSize: 28 },

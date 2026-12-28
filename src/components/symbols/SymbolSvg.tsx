@@ -64,16 +64,22 @@ export const SymbolSvg: React.FC<{ kind: SymbolKind; size?: number }> = ({
     case 'shop':
       return (
         <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-          <rect x="3" y="3" width="26" height="26" rx="4" fill="#1d4ed8" />
-          <path
-            d="M7 10h3l2.2 9.5h10l2-6.5H11"
-            stroke="#fff"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <circle cx="13.5" cy="23.5" r="1.8" fill="#fff" />
-          <circle cx="21" cy="23.5" r="1.8" fill="#fff" />
+          {/* Cream storefront wall */}
+          <rect x="5" y="14" width="22" height="12" fill="#f5ddb3" stroke="#2d4154" strokeWidth="1.2" />
+          {/* Left blue shop window with glass highlight */}
+          <rect x="7.5" y="16.8" width="9" height="6.2" fill="#6fa3c2" stroke="#2d4154" strokeWidth="1.1" />
+          <path d="M8.3 22.3L12.5 17.5H15L10.8 22.3H8.3Z" fill="#bce0f0" opacity="0.85" />
+          {/* Right dark slate door */}
+          <rect x="18.6" y="16.8" width="6" height="9.2" fill="#2f485e" stroke="#2d4154" strokeWidth="1" />
+          {/* Striped scalloped awning (red-orange & cream) */}
+          <path d="M5 8.5L3 13.8A2.6 2.6 0 0 0 8.2 13.8L9.6 8.5Z" fill="#cf4a38" stroke="#2d4154" strokeWidth="0.9" strokeLinejoin="round" />
+          <path d="M9.6 8.5L8.2 13.8A2.6 2.6 0 0 0 13.4 13.8L13.8 8.5Z" fill="#fef1d6" stroke="#2d4154" strokeWidth="0.9" strokeLinejoin="round" />
+          <path d="M13.8 8.5L13.4 13.8A2.6 2.6 0 0 0 18.6 13.8L18.2 8.5Z" fill="#cf4a38" stroke="#2d4154" strokeWidth="0.9" strokeLinejoin="round" />
+          <path d="M18.2 8.5L18.6 13.8A2.6 2.6 0 0 0 23.8 13.8L22.4 8.5Z" fill="#fef1d6" stroke="#2d4154" strokeWidth="0.9" strokeLinejoin="round" />
+          <path d="M22.4 8.5L23.8 13.8A2.6 2.6 0 0 0 29 13.8L27 8.5Z" fill="#cf4a38" stroke="#2d4154" strokeWidth="0.9" strokeLinejoin="round" />
+          {/* Top fascia bar & base ledge */}
+          <rect x="3.5" y="5" width="25" height="3.5" rx="0.6" fill="#2d4154" />
+          <rect x="3.5" y="25.5" width="25" height="2" rx="0.6" fill="#2d4154" />
         </svg>
       );
 
@@ -341,13 +347,11 @@ export const SymbolSvg: React.FC<{ kind: SymbolKind; size?: number }> = ({
     case 'watercourse':
       return (
         <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-          <rect x="1" y="11" width="30" height="10" fill="#f8fafc" />
-          <rect x="1" y="14.5" width="22" height="3.2" fill="#5eead4" fillOpacity="0.85" />
-          <rect x="23" y="15.1" width="8" height="2" fill="#99f6e4" fillOpacity="0.7" />
-          <line x1="1" y1="11" x2="31" y2="11" stroke="#6b7280" strokeWidth="0.9" />
-          <line x1="1" y1="21" x2="31" y2="21" stroke="#6b7280" strokeWidth="0.9" />
-          <line x1="1.5" y1="13.4" x2="30.5" y2="13.4" stroke="#4b5563" strokeWidth="0.9" strokeDasharray="1.2 2.2" />
-          <line x1="1.5" y1="18.8" x2="30.5" y2="18.8" stroke="#4b5563" strokeWidth="0.9" strokeDasharray="1.2 2.2" />
+          <rect x="1" y="10.5" width="30" height="11" rx="2" fill="#8c6239" />
+          <rect x="1" y="12.6" width="30" height="6.8" fill="#67e8f9" />
+          <line x1="2" y1="14.4" x2="30" y2="14.4" stroke="#0e7490" strokeWidth="0.8" strokeDasharray="3 4" strokeOpacity="0.6" />
+          <line x1="2" y1="17.8" x2="30" y2="17.8" stroke="#0e7490" strokeWidth="0.8" strokeDasharray="3 4" strokeOpacity="0.6" />
+          <line x1="2.5" y1="16" x2="29.5" y2="16" stroke="#ecfeff" strokeWidth="1.2" strokeDasharray="5 6" strokeLinecap="round" />
         </svg>
       );
 
@@ -530,6 +534,16 @@ export const LinePreviewSvg: React.FC<{ kind: LineKind; width?: number }> = ({
   width = 48,
 }) => {
   const p = LINE_PRESETS[kind];
+  if (kind === 'road') {
+    return (
+      <svg width={width} height={16} viewBox="0 0 48 16" fill="none">
+        <rect x="1" y="2.5" width="46" height="11" fill="#4f6372" />
+        <line x1="1" y1="4" x2="47" y2="4" stroke="#f8fafc" strokeWidth="0.9" />
+        <line x1="1" y1="12" x2="47" y2="12" stroke="#f8fafc" strokeWidth="0.9" />
+        <line x1="2" y1="8" x2="46" y2="8" stroke="#f8fafc" strokeWidth="1.2" strokeDasharray="6 5" />
+      </svg>
+    );
+  }
   const dashAttr = p.dash.length ? p.dash.join(' ') : undefined;
   return (
     <svg width={width} height={16} viewBox="0 0 48 16" fill="none">

@@ -1,6 +1,7 @@
 import React from 'react';
 import { Circle, Ellipse, Group, Line, Path, Rect, Text } from 'react-konva';
-import { HouseStatus, SymbolKind } from '../../types/map';
+import { getCompassOrientation } from '../../constants/template';
+import { HouseStatus, MapDirection, SymbolKind } from '../../types/map';
 
 interface KonvaSymbolGraphicProps {
   kind: SymbolKind;
@@ -84,16 +85,22 @@ export const KonvaSymbolGraphic: React.FC<KonvaSymbolGraphicProps> = React.memo(
 
         {kind === 'shop' && (
           <Group>
-            <Rect x={3} y={3} width={26} height={26} cornerRadius={4} fill="#1d4ed8" />
-            <Path
-              data="M 7 10 L 10 10 L 12.2 19.5 L 22.2 19.5 L 24.2 13 L 11 13"
-              stroke="#ffffff"
-              strokeWidth={2}
-              lineCap="round"
-              lineJoin="round"
-            />
-            <Circle x={13.5} y={23.5} radius={1.8} fill="#ffffff" />
-            <Circle x={21} y={23.5} radius={1.8} fill="#ffffff" />
+            {/* Cream storefront wall */}
+            <Rect x={5} y={14} width={22} height={12} fill="#f5ddb3" stroke="#2d4154" strokeWidth={1.2} />
+            {/* Left blue shop window with glass highlight */}
+            <Rect x={7.5} y={16.8} width={9} height={6.2} fill="#6fa3c2" stroke="#2d4154" strokeWidth={1.1} />
+            <Path data="M 8.3 22.3 L 12.5 17.5 L 15 17.5 L 10.8 22.3 Z" fill="#bce0f0" opacity={0.85} />
+            {/* Right dark slate door */}
+            <Rect x={18.6} y={16.8} width={6} height={9.2} fill="#2f485e" stroke="#2d4154" strokeWidth={1} />
+            {/* Striped scalloped awning (red-orange & cream) */}
+            <Path data="M 5 8.5 L 3 13.8 A 2.6 2.6 0 0 0 8.2 13.8 L 9.6 8.5 Z" fill="#cf4a38" stroke="#2d4154" strokeWidth={0.9} lineJoin="round" />
+            <Path data="M 9.6 8.5 L 8.2 13.8 A 2.6 2.6 0 0 0 13.4 13.8 L 13.8 8.5 Z" fill="#fef1d6" stroke="#2d4154" strokeWidth={0.9} lineJoin="round" />
+            <Path data="M 13.8 8.5 L 13.4 13.8 A 2.6 2.6 0 0 0 18.6 13.8 L 18.2 8.5 Z" fill="#cf4a38" stroke="#2d4154" strokeWidth={0.9} lineJoin="round" />
+            <Path data="M 18.2 8.5 L 18.6 13.8 A 2.6 2.6 0 0 0 23.8 13.8 L 22.4 8.5 Z" fill="#fef1d6" stroke="#2d4154" strokeWidth={0.9} lineJoin="round" />
+            <Path data="M 22.4 8.5 L 23.8 13.8 A 2.6 2.6 0 0 0 29 13.8 L 27 8.5 Z" fill="#cf4a38" stroke="#2d4154" strokeWidth={0.9} lineJoin="round" />
+            {/* Top fascia bar & base ledge */}
+            <Rect x={3.5} y={5} width={25} height={3.5} cornerRadius={0.6} fill="#2d4154" />
+            <Rect x={3.5} y={25.5} width={25} height={2} cornerRadius={0.6} fill="#2d4154" />
           </Group>
         )}
 
@@ -414,17 +421,11 @@ export const KonvaSymbolGraphic: React.FC<KonvaSymbolGraphicProps> = React.memo(
 
         {kind === 'watercourse' && (
           <Group>
-            {/* Pale channel background */}
-            <Rect x={1} y={11} width={30} height={10} fill="#f8fafc" />
-            {/* Soft aqua water strip flowing inside */}
-            <Rect x={1} y={14.5} width={22} height={3.2} fill="#5eead4" opacity={0.85} />
-            <Rect x={23} y={15.1} width={8} height={2} fill="#99f6e4" opacity={0.7} />
-            {/* Top and bottom thin grey banks */}
-            <Line points={[1, 11, 31, 11]} stroke="#6b7280" strokeWidth={0.9} />
-            <Line points={[1, 21, 31, 21]} stroke="#6b7280" strokeWidth={0.9} />
-            {/* Inner dotted flow banks */}
-            <Line points={[1.5, 13.4, 30.5, 13.4]} stroke="#4b5563" strokeWidth={0.9} dash={[1.2, 2.2]} />
-            <Line points={[1.5, 18.8, 30.5, 18.8]} stroke="#4b5563" strokeWidth={0.9} dash={[1.2, 2.2]} />
+            <Rect x={1} y={10.5} width={30} height={11} cornerRadius={2} fill="#8c6239" />
+            <Rect x={1} y={12.6} width={30} height={6.8} fill="#67e8f9" />
+            <Line points={[2, 14.4, 30, 14.4]} stroke="#0e7490" strokeWidth={0.8} dash={[3, 4]} opacity={0.6} />
+            <Line points={[2, 17.8, 30, 17.8]} stroke="#0e7490" strokeWidth={0.8} dash={[3, 4]} opacity={0.6} />
+            <Line points={[2.5, 16, 29.5, 16]} stroke="#ecfeff" strokeWidth={1.2} dash={[5, 6]} lineCap="round" />
           </Group>
         )}
 
@@ -666,39 +667,45 @@ export const KonvaSymbolGraphic: React.FC<KonvaSymbolGraphicProps> = React.memo(
   }
 );
 
-export const CompassGraphic: React.FC<{ size?: number }> = React.memo(({ size = 112 }) => {
-  const s = size / 112;
-  return (
-    <Group scaleX={s} scaleY={s}>
-      {/* N / S / E / W labels */}
-      <Text x={-16} y={-58} width={32} text="N" fontSize={16} fontStyle="bold" fill="#111827" align="center" fontFamily="DM Sans, sans-serif" />
-      <Text x={-16} y={42} width={32} text="S" fontSize={16} fontStyle="bold" fill="#111827" align="center" fontFamily="DM Sans, sans-serif" />
-      <Text x={41} y={-8} width={22} text="E" fontSize={16} fontStyle="bold" fill="#111827" align="center" fontFamily="DM Sans, sans-serif" />
-      <Text x={-64} y={-8} width={22} text="W" fontSize={16} fontStyle="bold" fill="#111827" align="center" fontFamily="DM Sans, sans-serif" />
+export const CompassGraphic: React.FC<{ size?: number; direction?: MapDirection }> = React.memo(
+  ({ size = 112, direction = 'N' }) => {
+    const s = size / 112;
+    const o = getCompassOrientation(direction);
+    return (
+      <Group scaleX={s} scaleY={s}>
+        {/* Upright cardinal labels rotated to match selected map direction */}
+        <Text x={-16} y={-58} width={32} text={o.top} fontSize={16} fontStyle="bold" fill={o.top === 'N' ? '#dc1e1e' : '#111827'} align="center" fontFamily="DM Sans, sans-serif" />
+        <Text x={-16} y={42} width={32} text={o.bottom} fontSize={16} fontStyle="bold" fill={o.bottom === 'N' ? '#dc1e1e' : '#111827'} align="center" fontFamily="DM Sans, sans-serif" />
+        <Text x={41} y={-8} width={22} text={o.right} fontSize={16} fontStyle="bold" fill={o.right === 'N' ? '#dc1e1e' : '#111827'} align="center" fontFamily="DM Sans, sans-serif" />
+        <Text x={-64} y={-8} width={22} text={o.left} fontSize={16} fontStyle="bold" fill={o.left === 'N' ? '#dc1e1e' : '#111827'} align="center" fontFamily="DM Sans, sans-serif" />
 
-      {/* Horizontal and vertical directional shafts with arrowheads */}
-      <Line points={[0, -34, 0, 34]} stroke="#111827" strokeWidth={1.6} />
-      <Line points={[-34, 0, 34, 0]} stroke="#111827" strokeWidth={1.6} />
-      <Path data="M 0 -38 L -3.5 -30 L 3.5 -30 Z" fill="#111827" />
-      <Path data="M 0 38 L -3.5 30 L 3.5 30 Z" fill="#111827" />
-      <Path data="M 38 0 L 30 -3.5 L 30 3.5 Z" fill="#111827" />
-      <Path data="M -38 0 L -30 -3.5 L -30 3.5 Z" fill="#111827" />
+        {/* Horizontal and vertical directional shafts with arrowheads */}
+        <Line points={[0, -34, 0, 34]} stroke="#111827" strokeWidth={1.6} />
+        <Line points={[-34, 0, 34, 0]} stroke="#111827" strokeWidth={1.6} />
+        <Path data="M 0 -38 L -3.5 -30 L 3.5 -30 Z" fill={o.top === 'N' ? '#dc1e1e' : '#111827'} />
+        <Path data="M 0 38 L -3.5 30 L 3.5 30 Z" fill={o.bottom === 'N' ? '#dc1e1e' : '#111827'} />
+        <Path data="M 38 0 L 30 -3.5 L 30 3.5 Z" fill={o.right === 'N' ? '#dc1e1e' : '#111827'} />
+        <Path data="M -38 0 L -30 -3.5 L -30 3.5 Z" fill={o.left === 'N' ? '#dc1e1e' : '#111827'} />
 
-      {/* Concentric pink-tinted ring matching Reference 3 */}
-      <Circle x={0} y={0} radius={16} fill="#f3f4f6" stroke="#c8237e" strokeWidth={1.2} opacity={0.9} />
-      <Circle x={0} y={0} radius={13} fill="transparent" stroke="#111827" strokeWidth={1} />
+        {/* Concentric pink-tinted ring matching Reference 3 */}
+        <Circle x={0} y={0} radius={16} fill="#f3f4f6" stroke="#c8237e" strokeWidth={1.2} opacity={0.9} />
+        <Circle x={0} y={0} radius={13} fill="transparent" stroke="#111827" strokeWidth={1} />
 
-      {/* 4-point star diamond */}
-      <Path
-        data="M 0 -13 L 3.6 -3.6 L 13 0 L 3.6 3.6 L 0 13 L -3.6 3.6 L -13 0 L -3.6 -3.6 Z"
-        fill="#d1d5db"
-        stroke="#111827"
-        strokeWidth={1.2}
-      />
-      <Path data="M 0 -13 L 3.6 -3.6 L 0 0 Z" fill="#111827" opacity={0.35} />
-    </Group>
-  );
-});
+        {/* 4-point star diamond */}
+        <Path
+          data="M 0 -13 L 3.6 -3.6 L 13 0 L 3.6 3.6 L 0 13 L -3.6 3.6 L -13 0 L -3.6 -3.6 Z"
+          fill="#d1d5db"
+          stroke="#111827"
+          strokeWidth={1.2}
+        />
+        <Group rotation={o.northAngle} listening={false}>
+          <Path data="M 0 -13 L 3.6 -3.6 L 0 0 Z" fill="#dc1e1e" opacity={0.65} />
+          <Path data="M 0 -13 L -3.6 -3.6 L 0 0 Z" fill="#111827" opacity={0.25} />
+        </Group>
+      </Group>
+    );
+  }
+);
 
 export function getHouseStatusColors(status: HouseStatus): {
   stroke: string;

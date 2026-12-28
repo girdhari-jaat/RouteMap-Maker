@@ -8,6 +8,7 @@ import {
   Eye,
   EyeOff,
   Home,
+  ImagePlus,
   Layers,
   Lock,
   MapPin,
@@ -48,6 +49,7 @@ import {
 } from '../../store/useEditorStore';
 import { LinePreviewSvg, SymbolSvg } from '../symbols/SymbolSvg';
 import { NumberInput } from '../common/NumberInput';
+import { TraceImagePanel } from '../common/TraceImagePanel';
 
 interface LeftSidebarProps {
   mobileOpen: boolean;
@@ -186,7 +188,9 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 );
               })}
               <p className="text-[10px] text-slate-500 px-2 pt-1 leading-snug">
-                Tap points to draw. Double-tap or press Finish to end line.
+                {activeLineKind === 'arrow_line'
+                  ? 'Drag freehand to draw blue arrow. Lift finger to finish.'
+                  : 'Tap points to draw. Double-tap or press Finish to end line.'}
               </p>
             </div>
           )}
@@ -450,7 +454,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   </button>
                 </div>
                 <p className="text-[10px] text-slate-500 leading-snug">
-                  Auto blue dashed arrow on &gt;35° turn or &gt;3× house gap. Long-press an arrow to delete.
+                  Auto blue dashed arrow on &gt;20° turn or &gt;1.2× house gap. Long-press an arrow to delete.
                 </p>
               </div>
 
@@ -489,28 +493,39 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </button>
 
           {openSection === 'symbols' && (
-            <div className="grid grid-cols-2 gap-1 mt-1 px-0.5">
-              {SYMBOL_LIBRARY.map((sym) => {
-                const active = toolMode === 'SYMBOL' && activeSymbolKind === sym.kind;
-                return (
-                  <button
-                    key={sym.kind}
-                    onClick={() => {
-                      setActiveSymbolKind(sym.kind);
-                      onCloseMobile();
-                    }}
-                    className={`flex flex-col items-center justify-center gap-1 p-2 rounded-md border text-[10px] font-medium leading-tight cursor-pointer transition-colors ${
-                      active
-                        ? 'bg-blue-50 border-blue-600 text-blue-800'
-                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                    }`}
-                  >
-                    <SymbolSvg kind={sym.kind} size={22} />
-                    <span className="text-center truncate w-full">{sym.label}</span>
-                  </button>
-                );
-              })}
-            </div>
+            <>
+              <div className="grid grid-cols-2 gap-1 mt-1 px-0.5">
+                {SYMBOL_LIBRARY.map((sym) => {
+                  const isLinear =
+                    sym.kind === 'watercourse' ||
+                    sym.kind === 'canal' ||
+                    sym.kind === 'railway';
+                  const active = isLinear
+                    ? toolMode === 'LINE' && activeLineKind === sym.kind
+                    : toolMode === 'SYMBOL' && activeSymbolKind === sym.kind;
+                  return (
+                    <button
+                      key={sym.kind}
+                      onClick={() => {
+                        setActiveSymbolKind(sym.kind);
+                        onCloseMobile();
+                      }}
+                      className={`flex flex-col items-center justify-center gap-1 p-2 rounded-md border text-[10px] font-medium leading-tight cursor-pointer transition-colors ${
+                        active
+                          ? 'bg-blue-50 border-blue-600 text-blue-800'
+                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      <SymbolSvg kind={sym.kind} size={22} />
+                      <span className="text-center truncate w-full">{sym.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <p className="text-[10px] text-slate-500 px-1.5 pt-1.5 leading-snug">
+                Watercourse, Canal &amp; Railway draw as long lines (tap points, then Finish).
+              </p>
+            </>
           )}
         </div>
 
@@ -591,6 +606,30 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   {Math.round(shapeSettings.opacity * 100)}%
                 </span>
               </label>
+            </div>
+          )}
+        </div>
+
+        {/* 6.5 BACKGROUND TRACE IMAGE (Hidden automatically on export) */}
+        <div className="border-t border-slate-100 pt-1">
+          <button
+            onClick={() => toggleSection('trace')}
+            className="w-full flex items-center justify-between px-2.5 py-2 rounded-md text-xs font-semibold text-slate-800 hover:bg-slate-100 cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              <ImagePlus className="w-4 h-4 text-blue-700" />
+              <span>Trace Image</span>
+            </span>
+            {activePage.traceImage && (
+              <span className="text-[10px] font-semibold text-blue-700">
+                {activePage.traceImage.visible ? 'ON' : 'OFF'}
+              </span>
+            )}
+          </button>
+
+          {openSection === 'trace' && (
+            <div className="mt-1 pb-1">
+              <TraceImagePanel />
             </div>
           )}
         </div>

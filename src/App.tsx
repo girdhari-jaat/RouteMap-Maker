@@ -4,6 +4,7 @@ import { TopToolbar } from './components/toolbar/TopToolbar';
 import { LeftSidebar } from './components/sidebar/LeftSidebar';
 import { ContextBar } from './components/toolbar/ContextBar';
 import { ContextMenu } from './components/toolbar/ContextMenu';
+import { MobileToolsBar } from './components/bottom/MobileToolsBar';
 import { PageBar } from './components/bottom/PageBar';
 import { TemplateEditModal } from './components/modals/TemplateEditModal';
 import { OfflineIndicator } from './components/common/OfflineIndicator';
@@ -19,8 +20,6 @@ export default function App() {
 
   const hydrate = useEditorStore((s) => s.hydrate);
   const project = useEditorStore((s) => s.project);
-  const zoom = useEditorStore((s) => s.zoom);
-  const setZoom = useEditorStore((s) => s.setZoom);
   const toastMessage = useEditorStore((s) => s.toastMessage);
   const showToast = useEditorStore((s) => s.showToast);
 
@@ -30,10 +29,6 @@ export default function App() {
 
   const activePage =
     project.pages.find((p) => p.id === project.activePageId) || project.pages[0];
-
-  const handleZoomIn = () => setZoom(zoom * 1.18);
-  const handleZoomOut = () => setZoom(zoom / 1.18);
-  const handleFit = () => canvasRef.current?.fitToScreen();
 
   const handleExportPng = async () => {
     if (!canvasRef.current || isExporting) return;
@@ -89,9 +84,6 @@ export default function App() {
     <div className="fixed inset-0 h-dvh w-full flex flex-col bg-slate-100 overflow-hidden">
       {/* Top diagrams.net-style Toolbar */}
       <TopToolbar
-        onZoomIn={handleZoomIn}
-        onZoomOut={handleZoomOut}
-        onFit={handleFit}
         onExportPng={handleExportPng}
         onExportPdf={handleExportPdf}
         onPrint={handlePrint}
@@ -113,6 +105,9 @@ export default function App() {
         </main>
       </div>
 
+      {/* Mobile Bottom Map Tools Bar (above Pages bar) */}
+      <MobileToolsBar />
+
       {/* Bottom Page Navigation Bar */}
       <PageBar />
 
@@ -128,7 +123,7 @@ export default function App() {
 
       {/* Subtle Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-12 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-medium px-3.5 py-2 rounded-lg shadow-lg pointer-events-none no-print">
+        <div className="fixed bottom-28 md:bottom-12 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-medium px-3.5 py-2 rounded-lg shadow-lg pointer-events-none no-print">
           {toastMessage}
         </div>
       )}

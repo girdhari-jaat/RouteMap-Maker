@@ -2,7 +2,6 @@ import React from 'react';
 import { Circle, Group, Line, Path, Rect, Text } from 'react-konva';
 import {
   DEFAULT_TEMPLATE_OFFSETS,
-  DIRECTION_OPTIONS,
   HEADER_PANEL_SIZE,
   INFO_PANEL_SIZE,
   LEGEND_ITEMS,
@@ -265,7 +264,7 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
               fill="rgba(234,122,31,0.04)"
             />
           )}
-          <CompassGraphic size={112} />
+          <CompassGraphic size={112} direction={fields.direction || 'N'} />
         </Group>
 
         {/* ============ C. PERMANENT LEGEND (18 Items) ============ */}
@@ -292,6 +291,16 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
             return (
               <Group key={item.id} listening={false}>
                 {item.kind === 'line' && item.lineKind && (() => {
+                  if (item.lineKind === 'road') {
+                    return (
+                      <Group>
+                        <Rect x={10} y={cy - 5.5} width={46} height={11} fill="#4f6372" />
+                        <Line points={[10, cy - 4, 56, cy - 4]} stroke="#f8fafc" strokeWidth={0.9} />
+                        <Line points={[10, cy + 4, 56, cy + 4]} stroke="#f8fafc" strokeWidth={0.9} />
+                        <Line points={[11, cy, 55, cy]} stroke="#f8fafc" strokeWidth={1.2} dash={[6, 5]} />
+                      </Group>
+                    );
+                  }
                   const preset = LINE_PRESETS[item.lineKind];
                   return (
                     <Group>
@@ -625,20 +634,9 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
             />
           </Group>
 
-          {/* Top-right editable Direction Arrow badge (North / East / South / West) */}
+          {/* Top-right editable Direction Arrow badge (arrow always points UP; letter shows top-of-page direction) */}
           {(() => {
             const dir: MapDirection = fields.direction || 'N';
-            const dirOption =
-              DIRECTION_OPTIONS.find((opt) => opt.value === dir) || DIRECTION_OPTIONS[0];
-            const letterOffset =
-              dir === 'N'
-                ? { x: -12, y: -3 }
-                : dir === 'S'
-                ? { x: -12, y: -11 }
-                : dir === 'E'
-                ? { x: -15, y: -7 }
-                : { x: -9, y: -7 };
-
             return (
               <Group
                 x={956}
@@ -694,12 +692,10 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
                   opacity={0.45}
                   listening={false}
                 />
-                <Group rotation={dirOption.rotation} listening={false}>
-                  <Path data="M 0 -14 L -4.2 -8.2 L 4.2 -8.2 Z" fill="#ffffff" />
-                </Group>
+                <Path data="M 0 -14 L -4.2 -8.2 L 4.2 -8.2 Z" fill="#ffffff" listening={false} />
                 <Text
-                  x={letterOffset.x}
-                  y={letterOffset.y}
+                  x={-12}
+                  y={-3}
                   width={24}
                   height={14}
                   text={dir}

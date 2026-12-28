@@ -8,9 +8,9 @@ import {
   FileText,
   Grid3X3,
   Image as ImageIcon,
+  ImagePlus,
   Lock,
   Magnet,
-  Maximize2,
   Menu,
   MoreHorizontal,
   Printer,
@@ -21,18 +21,14 @@ import {
   Undo2,
   Unlock,
   Upload,
-  ZoomIn,
-  ZoomOut,
 } from 'lucide-react';
 import { useEditorStore } from '../../store/useEditorStore';
 import { downloadProjectJson, validateProject } from '../../utils/storage';
 import { downloadSvg, exportPageToSvg, importSvgToPage } from '../../utils/svg';
 import { PWAInstallButton } from '../common/PWAInstallButton';
+import { TraceImagePanel } from '../common/TraceImagePanel';
 
 interface TopToolbarProps {
-  onZoomIn: () => void;
-  onZoomOut: () => void;
-  onFit: () => void;
   onExportPng: () => void;
   onExportPdf: () => void;
   onPrint: () => void;
@@ -42,9 +38,6 @@ interface TopToolbarProps {
 }
 
 export const TopToolbar: React.FC<TopToolbarProps> = ({
-  onZoomIn,
-  onZoomOut,
-  onFit,
   onExportPng,
   onExportPdf,
   onPrint,
@@ -54,8 +47,10 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 }) => {
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
   const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [traceMenuOpen, setTraceMenuOpen] = useState(false);
   const fileMenuRef = useRef<HTMLDivElement>(null);
   const moreMenuRef = useRef<HTMLDivElement>(null);
+  const traceMenuRef = useRef<HTMLDivElement>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
   const svgImportInputRef = useRef<HTMLInputElement>(null);
 
@@ -92,6 +87,9 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       }
       if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
         setMoreMenuOpen(false);
+      }
+      if (traceMenuRef.current && !traceMenuRef.current.contains(e.target as Node)) {
+        setTraceMenuOpen(false);
       }
     };
     window.addEventListener('mousedown', close);
@@ -364,19 +362,50 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 
         <div className="w-px h-5 bg-slate-200 mx-0.5 hidden sm:block" />
 
-        {/* Zoom Controls */}
-        <button onClick={onZoomOut} className={iconBtn} title="Zoom Out">
-          <ZoomOut className="w-4 h-4" />
-        </button>
+        {/* Zoom Readout (desktop) */}
         <span className="hidden sm:inline-block text-[11px] font-mono tabular-nums text-slate-600 w-10 text-center">
           {Math.round(zoom * 100)}%
         </span>
-        <button onClick={onZoomIn} className={iconBtn} title="Zoom In">
-          <ZoomIn className="w-4 h-4" />
-        </button>
-        <button onClick={onFit} className={iconBtn} title="Fit to Screen">
-          <Maximize2 className="w-3.5 h-3.5" />
-        </button>
+
+        {/* Quick Background Trace Image button (1-tap on mobile & desktop) */}
+        <div className="relative" ref={traceMenuRef}>
+          {(() => {
+            const activePage =
+              project.pages.find((p) => p.id === project.activePageId) || project.pages[0];
+            const hasTrace = Boolean(activePage.traceImage);
+            return (
+              <button
+                onClick={() => setTraceMenuOpen((v) => !v)}
+                className={`relative ${traceMenuOpen || hasTrace ? activeBtn : iconBtn}`}
+                title="Background Trace Image"
+                aria-label="Background trace image"
+              >
+                <ImagePlus className="w-4 h-4" />
+                {hasTrace && activePage.traceImage?.visible && (
+                  <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-blue-600" />
+                )}
+              </button>
+            );
+          })()}
+
+          {traceMenuOpen && (
+            <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-14 sm:top-10 sm:w-64 bg-white border border-slate-200 rounded-xl shadow-2xl p-3 z-50">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-bold text-slate-900">
+                  Background Trace
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTraceMenuOpen(false)}
+                  className="text-[11px] font-semibold text-blue-700 hover:underline cursor-pointer"
+                >
+                  Done
+                </button>
+              </div>
+              <TraceImagePanel compact />
+            </div>
+          )}
+        </div>
 
         <div className="w-px h-5 bg-slate-200 mx-0.5 hidden lg:block" />
 

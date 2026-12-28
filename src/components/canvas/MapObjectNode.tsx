@@ -18,7 +18,9 @@ import {
   SymbolObject,
   TextObject,
 } from '../../types/map';
+import { isLinearSymbolLineKind } from '../../utils/linearSymbols';
 import { getHouseStatusColors, KonvaSymbolGraphic } from './KonvaSymbolNode';
+import { LinearSymbolStroke } from './LinearSymbolStroke';
 
 interface MapObjectNodeProps {
   obj: MapObject;
@@ -386,7 +388,7 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
       const showArrow = l.arrowStart || l.arrowEnd;
 
       const vertexHandles: React.ReactNode[] = [];
-      if (isSingleSelected && isSelectMode && !l.locked) {
+      if (isSingleSelected && isSelectMode && !l.locked && l.lineKind !== 'arrow_line') {
         for (let i = 0; i < l.points.length; i += 2) {
           const vi = i / 2;
           vertexHandles.push(
@@ -417,7 +419,15 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
 
       return (
         <Group {...commonProps}>
-          {showArrow ? (
+          {isLinearSymbolLineKind(l.lineKind) ? (
+            <LinearSymbolStroke
+              kind={l.lineKind}
+              points={l.points}
+              strokeWidth={l.strokeWidth}
+              tension={l.tension}
+              hitStrokeWidth={hitWidth}
+            />
+          ) : showArrow ? (
             <Arrow
               points={l.points}
               stroke={l.stroke}

@@ -19,7 +19,7 @@ import {
   Stage,
   Transformer,
 } from 'react-konva';
-import { Check, X } from 'lucide-react';
+import { Check, Minus, Plus, X } from 'lucide-react';
 import {
   DIRECTION_OPTIONS,
   DRAW_AREA,
@@ -39,6 +39,8 @@ import {
   TemplateFields,
   TextObject,
 } from '../../types/map';
+import { isLinearSymbolLineKind } from '../../utils/linearSymbols';
+import { LinearSymbolStroke } from './LinearSymbolStroke';
 import {
   getLayerGroupState,
   getObjectLayerGroup,
@@ -48,6 +50,7 @@ import { countHouses, useEditorStore } from '../../store/useEditorStore';
 import { generateId } from '../../utils/id';
 import { MasterTemplateLayer } from './MasterTemplateLayer';
 import { MapObjectNode } from './MapObjectNode';
+import { TraceImageNode } from './TraceImageNode';
 
 export interface MapCanvasHandle {
   fitToScreen: () => void;
@@ -92,11 +95,17 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const [guides, setGuides] = useState<GuideLine[]>([]);
   const [spacePressed, setSpacePressed] = useState(false);
 
-  // Pinch zoom / two-finger pan refs
+  // Pinch zoom / two-finger pan refs (ref-backed for jitter-free 60fps mobile gestures)
   const lastTouchDist = useRef<number | null>(null);
   const lastTouchCenter = useRef<{ x: number; y: number } | null>(null);
   const isPanningRef = useRef(false);
+  const hadTwoFingersRef = useRef(false);
   const panStartRef = useRef<{ x: number; y: number; panX: number; panY: number } | null>(null);
+  const liveTransformRef = useRef<{ zoom: number; panX: number; panY: number }>({
+    zoom: 1,
+    panX: 0,
+    panY: 0,
+  });
   const lastTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
   const dragMoveSnapshotDone = useRef(false);
 
@@ -133,6 +142,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const pushHistorySnapshot = useEditorStore((s) => s.pushHistorySnapshot);
   const updateTemplateField = useEditorStore((s) => s.updateTemplateField);
   const updateTemplateOffset = useEditorStore((s) => s.updateTemplateOffset);
+  const updateTraceImage = useEditorStore((s) => s.updateTraceImage);
 
   const activePage = useMemo(
     () => project.pages.find((p) => p.id === project.activePageId) || project.pages[0],
@@ -163,18 +173,76 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     [DRAW_MAX_X, DRAW_MAX_Y]
   );
 
+  // Keep live transform ref in sync with Zustand store updates
+  useEffect(() => {
+    liveTransformRef.current = { zoom, panX, panY };
+  }, [zoom, panX, panY]);
+
+  // Keep at least a comfortable margin of the A4 page reachable inside viewport
+  const clampPan = useCallback((nextX: number, nextY: number, nextZoom: number) => {
+    const el = containerRef.current;
+    if (!el) return { x: nextX, y: nextY };
+    const vw = el.clientWidth;
+    const vh = el.clientHeight;
+    const pw = PAGE_WIDTH * nextZoom;
+    const ph = PAGE_HEIGHT * nextZoom;
+    const keepVisibleX = Math.min(pw * 0.45, Math.max(90, vw * 0.28));
+    const keepVisibleY = Math.min(ph * 0.45, Math.max(90, vh * 0.28));
+    const minX = keepVisibleX - pw;
+    const maxX = vw - keepVisibleX;
+    const minY = keepVisibleY - ph;
+    const maxY = vh - keepVisibleY;
+    return {
+      x: Math.min(maxX, Math.max(minX, nextX)),
+      y: Math.min(maxY, Math.max(minY, nextY)),
+    };
+  }, []);
+
+  const applyTransform = useCallback(
+    (nextZoom: number, nextPanX: number, nextPanY: number) => {
+      const clampedZoom = Math.min(4, Math.max(0.25, nextZoom));
+      const clamped = clampPan(nextPanX, nextPanY, clampedZoom);
+      liveTransformRef.current = { zoom: clampedZoom, panX: clamped.x, panY: clamped.y };
+      const stage = stageRef.current;
+      if (stage) {
+        stage.scale({ x: clampedZoom, y: clampedZoom });
+        stage.position({ x: clamped.x, y: clamped.y });
+        stage.batchDraw();
+      }
+      setZoom(clampedZoom);
+      setPan(clamped.x, clamped.y);
+    },
+    [clampPan, setZoom, setPan]
+  );
+
+  const zoomAtCenter = useCallback(
+    (factor: number) => {
+      const el = containerRef.current;
+      if (!el) return;
+      const cx = el.clientWidth / 2;
+      const cy = el.clientHeight / 2;
+      const { zoom: curZ, panX: curX, panY: curY } = liveTransformRef.current;
+      const nextZoom = Math.min(4, Math.max(0.25, curZ * factor));
+      const pointX = (cx - curX) / curZ;
+      const pointY = (cy - curY) / curZ;
+      applyTransform(nextZoom, cx - pointX * nextZoom, cy - pointY * nextZoom);
+    },
+    [applyTransform]
+  );
+
   const fitToScreen = useCallback(() => {
     const el = containerRef.current;
     if (!el) return;
     const w = el.clientWidth;
     const h = el.clientHeight;
     if (w <= 0 || h <= 0) return;
-    const pad = w < 640 ? 12 : 36;
+    const pad = w < 640 ? 10 : 36;
     const scaleX = (w - pad * 2) / PAGE_WIDTH;
     const scaleY = (h - pad * 2) / PAGE_HEIGHT;
     const nextZoom = Math.min(1.8, Math.max(0.25, Math.min(scaleX, scaleY)));
     const nextPanX = (w - PAGE_WIDTH * nextZoom) / 2;
     const nextPanY = (h - PAGE_HEIGHT * nextZoom) / 2;
+    liveTransformRef.current = { zoom: nextZoom, panX: nextPanX, panY: nextPanY };
     setZoom(nextZoom);
     setPan(nextPanX, nextPanY);
   }, [setZoom, setPan]);
@@ -203,7 +271,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     setHoverPoint(null);
     setDragShape(null);
     setFreehandPoints(null);
-  }, [toolMode, activePage.id, activeShapeKind]);
+  }, [toolMode, activePage.id, activeShapeKind, lineSettings.kind]);
 
   // Attach Konva Transformer to selected nodes
   useEffect(() => {
@@ -511,18 +579,20 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const handleStageMouseDown = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
     closeContextMenu();
 
-    // Two-finger gesture handling for mobile pan & pinch zoom
+    // Two-finger gesture handling for smooth mobile pan & pinch zoom
     if ('touches' in e.evt && e.evt.touches.length === 2) {
       e.evt.preventDefault();
       const t1 = e.evt.touches[0];
       const t2 = e.evt.touches[1];
-      const dist = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
-      lastTouchDist.current = dist;
+      lastTouchDist.current = Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
       lastTouchCenter.current = {
         x: (t1.clientX + t2.clientX) / 2,
         y: (t1.clientY + t2.clientY) / 2,
       };
+      hadTwoFingersRef.current = true;
       isPanningRef.current = true;
+      panStartRef.current = null;
+      setSelectionBox((prev) => (prev.visible ? { ...prev, visible: false } : prev));
       return;
     }
 
@@ -530,9 +600,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     const isMiddle = 'button' in e.evt && e.evt.button === 1;
     if (spacePressed || isMiddle) {
       isPanningRef.current = true;
-      const clientX = 'clientX' in e.evt ? e.evt.clientX : e.evt.touches[0].clientX;
-      const clientY = 'clientY' in e.evt ? e.evt.clientY : e.evt.touches[0].clientY;
-      panStartRef.current = { x: clientX, y: clientY, panX, panY };
+      const clientX = 'touches' in e.evt ? e.evt.touches[0].clientX : e.evt.clientX;
+      const clientY = 'touches' in e.evt ? e.evt.touches[0].clientY : e.evt.clientY;
+      panStartRef.current = {
+        x: clientX,
+        y: clientY,
+        panX: liveTransformRef.current.panX,
+        panY: liveTransformRef.current.panY,
+      };
       return;
     }
 
@@ -543,12 +618,32 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     const clickedEmpty =
       e.target === e.target.getStage() || e.target.name() === 'draw-bg';
 
+    // On touch screens, dragging empty canvas in SELECT mode smoothly pans/scrolls the map
+    if ('touches' in e.evt && toolMode === 'SELECT' && clickedEmpty) {
+      const t = e.evt.touches[0];
+      setSelectedIds([]);
+      setEditingTextId(null);
+      isPanningRef.current = true;
+      panStartRef.current = {
+        x: t.clientX,
+        y: t.clientY,
+        panX: liveTransformRef.current.panX,
+        panY: liveTransformRef.current.panY,
+      };
+      return;
+    }
+
+    // Prevent stray tap placement right after releasing a two-finger pinch
+    if ('touches' in e.evt && hadTwoFingersRef.current) {
+      return;
+    }
+
     const pt = getLogicalPointer();
     if (!pt) return;
     const sx = snapValue(pt.x);
     const sy = snapValue(pt.y);
 
-    // If clicking empty while in SELECT mode -> start drag selection box
+    // If clicking empty with mouse while in SELECT mode -> start drag selection box
     if (toolMode === 'SELECT' && clickedEmpty) {
       setSelectedIds([]);
       setEditingTextId(null);
@@ -647,8 +742,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       return;
     }
 
-    // ========== CONTINUOUS MULTI-POINT LINE TOOL ==========
+    // ========== CONTINUOUS MULTI-POINT / FREEHAND ARROW LINE TOOL ==========
     if (toolMode === 'LINE') {
+      if (lineSettings.kind === 'arrow_line') {
+        const fp = clampToDrawArea(pt.x, pt.y);
+        setFreehandPoints([fp.x, fp.y]);
+        return;
+      }
       if (isDoubleTap && drawingLinePoints.length >= 4) {
         finishActiveLine();
         return;
@@ -677,7 +777,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   };
 
   const handleStageMouseMove = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
-    // Two-finger pan & pinch zoom
+    // Two-finger pan & pinch zoom using live ref values (zero stale closure lag)
     if ('touches' in e.evt && e.evt.touches.length === 2) {
       e.evt.preventDefault();
       const t1 = e.evt.touches[0];
@@ -687,31 +787,42 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         x: (t1.clientX + t2.clientX) / 2,
         y: (t1.clientY + t2.clientY) / 2,
       };
-      if (lastTouchDist.current && lastTouchCenter.current && stageRef.current) {
+      if (lastTouchDist.current && lastTouchDist.current > 0 && lastTouchCenter.current && stageRef.current) {
+        const { zoom: curZ, panX: curX, panY: curY } = liveTransformRef.current;
         const scaleChange = dist / lastTouchDist.current;
-        const newZoom = Math.min(4, Math.max(0.25, zoom * scaleChange));
+        const newZoom = Math.min(4, Math.max(0.25, curZ * scaleChange));
         const dx = center.x - lastTouchCenter.current.x;
         const dy = center.y - lastTouchCenter.current.y;
         const rect = stageRef.current.container().getBoundingClientRect();
         const cx = center.x - rect.left;
         const cy = center.y - rect.top;
-        const pointX = (cx - panX) / zoom;
-        const pointY = (cy - panY) / zoom;
-        setZoom(newZoom);
-        setPan(cx - pointX * newZoom + dx, cy - pointY * newZoom + dy);
+        const pointX = (cx - curX) / curZ;
+        const pointY = (cy - curY) / curZ;
+        applyTransform(newZoom, cx - pointX * newZoom + dx, cy - pointY * newZoom + dy);
       }
       lastTouchDist.current = dist;
       lastTouchCenter.current = center;
+      hadTwoFingersRef.current = true;
+      isPanningRef.current = true;
+      panStartRef.current = null;
       return;
     }
 
+    // Smooth 1-finger pan (including right after releasing one finger from a pinch)
     if (isPanningRef.current && panStartRef.current) {
-      const clientX = 'clientX' in e.evt ? e.evt.clientX : e.evt.touches[0].clientX;
-      const clientY = 'clientY' in e.evt ? e.evt.clientY : e.evt.touches[0].clientY;
-      setPan(
+      if ('touches' in e.evt) e.evt.preventDefault();
+      const clientX = 'touches' in e.evt ? e.evt.touches[0].clientX : e.evt.clientX;
+      const clientY = 'touches' in e.evt ? e.evt.touches[0].clientY : e.evt.clientY;
+      applyTransform(
+        liveTransformRef.current.zoom,
         panStartRef.current.panX + (clientX - panStartRef.current.x),
         panStartRef.current.panY + (clientY - panStartRef.current.y)
       );
+      return;
+    }
+
+    // Stay safe while transitioning out of a 2-finger pinch
+    if ('touches' in e.evt && hadTwoFingersRef.current) {
       return;
     }
 
@@ -725,8 +836,22 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
 
     const clampedHover = clampToDrawArea(snapValue(pt.x), snapValue(pt.y));
 
-    if (toolMode === 'LINE' && drawingLinePoints.length > 0) {
-      setHoverPoint(clampedHover);
+    if (toolMode === 'LINE') {
+      if (lineSettings.kind === 'arrow_line' && freehandPoints) {
+        if ('touches' in e.evt) e.evt.preventDefault();
+        const fp = clampToDrawArea(pt.x, pt.y);
+        setFreehandPoints((prev) => {
+          if (!prev) return null;
+          const lx = prev[prev.length - 2];
+          const ly = prev[prev.length - 1];
+          if (Math.hypot(fp.x - lx, fp.y - ly) < 3) return prev;
+          return [...prev, fp.x, fp.y];
+        });
+        return;
+      }
+      if (drawingLinePoints.length > 0) {
+        setHoverPoint(clampedHover);
+      }
       return;
     }
 
@@ -734,6 +859,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       if (activeShapeKind === 'polygon' && drawingPolygonPoints.length > 0) {
         setHoverPoint(clampedHover);
       } else if (activeShapeKind === 'freehand' && freehandPoints) {
+        if ('touches' in e.evt) e.evt.preventDefault();
         const fp = clampToDrawArea(pt.x, pt.y);
         setFreehandPoints((prev) => (prev ? [...prev, fp.x, fp.y] : null));
       } else if (dragShape) {
@@ -750,9 +876,29 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     }
   };
 
-  const handleStageMouseUp = () => {
+  const handleStageMouseUp = (e?: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
+    const remainingTouches = e && 'touches' in e.evt ? e.evt.touches.length : 0;
+
+    // When lifting one finger from a 2-finger pinch, keep panning smoothly with the remaining finger
+    if (remainingTouches === 1 && e && 'touches' in e.evt) {
+      const t = e.evt.touches[0];
+      lastTouchDist.current = null;
+      lastTouchCenter.current = null;
+      isPanningRef.current = true;
+      panStartRef.current = {
+        x: t.clientX,
+        y: t.clientY,
+        panX: liveTransformRef.current.panX,
+        panY: liveTransformRef.current.panY,
+      };
+      return;
+    }
+
     lastTouchDist.current = null;
     lastTouchCenter.current = null;
+    if (remainingTouches === 0) {
+      hadTwoFingersRef.current = false;
+    }
     if (isPanningRef.current) {
       isPanningRef.current = false;
       panStartRef.current = null;
@@ -782,31 +928,67 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       return;
     }
 
-    if (freehandPoints && freehandPoints.length >= 6) {
-      const x0 = freehandPoints[0];
-      const y0 = freehandPoints[1];
-      const rel = freehandPoints.map((v, idx) => (idx % 2 === 0 ? v - x0 : v - y0));
-      const shape: ShapeObject = {
-        id: generateId('shape'),
-        type: 'shape',
-        shapeKind: 'freehand',
-        x: x0,
-        y: y0,
-        width: 50,
-        height: 50,
-        points: rel,
-        fill: shapeSettings.fill,
-        stroke: shapeSettings.stroke,
-        strokeWidth: shapeSettings.strokeWidth,
-        closed: false,
-        rotation: 0,
-        scaleX: 1,
-        scaleY: 1,
-        opacity: shapeSettings.opacity,
-        visible: true,
-        locked: false,
-      };
-      addObject(shape, true);
+    if (freehandPoints) {
+      if (toolMode === 'LINE' && lineSettings.kind === 'arrow_line') {
+        if (freehandPoints.length >= 4) {
+          const x0 = freehandPoints[0];
+          const y0 = freehandPoints[1];
+          const rel = freehandPoints.map((v, idx) => (idx % 2 === 0 ? v - x0 : v - y0));
+          const arrowLine: LineObject = {
+            id: generateId('line'),
+            type: 'line',
+            lineKind: 'arrow_line',
+            x: x0,
+            y: y0,
+            points: rel,
+            stroke: lineSettings.stroke,
+            strokeWidth: lineSettings.strokeWidth,
+            lineStyle: lineSettings.lineStyle,
+            tension: lineSettings.tension || 0.3,
+            arrowStart: lineSettings.arrowStart,
+            arrowEnd: true,
+            closed: false,
+            rotation: 0,
+            scaleX: 1,
+            scaleY: 1,
+            opacity: 1,
+            visible: true,
+            locked: false,
+          };
+          addObject(arrowLine, false);
+        }
+        setFreehandPoints(null);
+        return;
+      }
+
+      if (freehandPoints.length >= 6) {
+        const x0 = freehandPoints[0];
+        const y0 = freehandPoints[1];
+        const rel = freehandPoints.map((v, idx) => (idx % 2 === 0 ? v - x0 : v - y0));
+        const shape: ShapeObject = {
+          id: generateId('shape'),
+          type: 'shape',
+          shapeKind: 'freehand',
+          x: x0,
+          y: y0,
+          width: 50,
+          height: 50,
+          points: rel,
+          fill: shapeSettings.fill,
+          stroke: shapeSettings.stroke,
+          strokeWidth: shapeSettings.strokeWidth,
+          closed: false,
+          rotation: 0,
+          scaleX: 1,
+          scaleY: 1,
+          opacity: shapeSettings.opacity,
+          visible: true,
+          locked: false,
+        };
+        addObject(shape, true);
+        setFreehandPoints(null);
+        return;
+      }
       setFreehandPoints(null);
       return;
     }
@@ -1137,6 +1319,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
           clipWidth={DRAW_AREA.width}
           clipHeight={DRAW_AREA.height}
         >
+          {activePage.traceImage && (
+            <TraceImageNode
+              trace={activePage.traceImage}
+              onChange={updateTraceImage}
+            />
+          )}
           {getOrderedObjectsForPage(activePage).map((obj) => {
             const gState = getLayerGroupState(activePage, getObjectLayerGroup(obj));
             const effectiveObj =
@@ -1205,7 +1393,16 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
             {/* Active Multi-Point Line Preview */}
             {previewLinePoints.length >= 2 && (
               <Group listening={false}>
-                {lineSettings.arrowEnd || lineSettings.arrowStart ? (
+                {isLinearSymbolLineKind(lineSettings.kind) && previewLinePoints.length >= 4 ? (
+                  <LinearSymbolStroke
+                    kind={lineSettings.kind}
+                    points={previewLinePoints}
+                    strokeWidth={lineSettings.strokeWidth}
+                    tension={lineSettings.tension}
+                    opacity={0.9}
+                    listening={false}
+                  />
+                ) : lineSettings.arrowEnd || lineSettings.arrowStart ? (
                   <Arrow
                     points={previewLinePoints}
                     stroke={lineSettings.stroke}
@@ -1273,17 +1470,34 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
               </Group>
             )}
 
-            {/* Active Freehand Preview */}
+            {/* Active Freehand Preview (Shape Freehand or Blue Arrow Line) */}
             {freehandPoints && freehandPoints.length >= 4 && (
-              <Line
-                points={freehandPoints}
-                stroke={shapeSettings.stroke}
-                strokeWidth={shapeSettings.strokeWidth}
-                lineCap="round"
-                lineJoin="round"
-                opacity={shapeSettings.opacity}
-                listening={false}
-              />
+              toolMode === 'LINE' && lineSettings.kind === 'arrow_line' ? (
+                <Arrow
+                  points={freehandPoints}
+                  stroke={lineSettings.stroke}
+                  fill={lineSettings.stroke}
+                  strokeWidth={lineSettings.strokeWidth}
+                  lineCap="round"
+                  lineJoin="round"
+                  tension={lineSettings.tension || 0.3}
+                  pointerAtBeginning={lineSettings.arrowStart}
+                  pointerAtEnding
+                  pointerLength={Math.max(8, lineSettings.strokeWidth * 3.2)}
+                  pointerWidth={Math.max(7, lineSettings.strokeWidth * 2.6)}
+                  listening={false}
+                />
+              ) : (
+                <Line
+                  points={freehandPoints}
+                  stroke={shapeSettings.stroke}
+                  strokeWidth={shapeSettings.strokeWidth}
+                  lineCap="round"
+                  lineJoin="round"
+                  opacity={shapeSettings.opacity}
+                  listening={false}
+                />
+              )
             )}
 
             {/* Active Drag Shape Preview */}
@@ -1412,9 +1626,38 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         </div>
       )}
 
+      {/* Floating segmented zoom control (+ | Fit | −) */}
+      <div className="absolute bottom-3 right-3 z-20 flex items-center bg-white/95 backdrop-blur-sm border border-slate-200 rounded-full shadow-md divide-x divide-slate-200 overflow-hidden no-print">
+        <button
+          type="button"
+          onClick={() => zoomAtCenter(1.22)}
+          disabled={zoom >= 3.99}
+          aria-label="Zoom in"
+          className="w-11 h-10 flex items-center justify-center text-slate-800 hover:bg-slate-100 active:bg-slate-200 disabled:text-slate-300 disabled:hover:bg-transparent cursor-pointer transition-colors"
+        >
+          <Plus className="w-4 h-4 stroke-[2.2]" />
+        </button>
+        <button
+          type="button"
+          onClick={fitToScreen}
+          className="px-3.5 h-10 flex items-center justify-center text-xs font-semibold text-slate-800 hover:bg-slate-100 active:bg-slate-200 cursor-pointer transition-colors"
+        >
+          Fit
+        </button>
+        <button
+          type="button"
+          onClick={() => zoomAtCenter(1 / 1.22)}
+          disabled={zoom <= 0.251}
+          aria-label="Zoom out"
+          className="w-11 h-10 flex items-center justify-center text-slate-800 hover:bg-slate-100 active:bg-slate-200 disabled:text-slate-300 disabled:hover:bg-transparent cursor-pointer transition-colors"
+        >
+          <Minus className="w-4 h-4 stroke-[2.2]" />
+        </button>
+      </div>
+
       {/* Floating Finish / Cancel control while drawing multi-point line or polygon */}
       {(drawingLinePoints.length >= 2 || drawingPolygonPoints.length >= 2) && (
-        <div className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-slate-900 text-white px-3 py-1.5 rounded-lg shadow-lg text-xs font-medium no-print">
+        <div className="absolute bottom-16 md:bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-slate-900 text-white px-3 py-1.5 rounded-lg shadow-lg text-xs font-medium no-print max-w-[92vw]">
           <span>
             {drawingLinePoints.length >= 2
               ? `Drawing line (${drawingLinePoints.length / 2} pts) · Double-tap to finish`

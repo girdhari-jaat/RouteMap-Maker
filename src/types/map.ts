@@ -12,7 +12,11 @@ export type LineKind =
   | 'uc_boundary'
   | 'area_boundary'
   | 'team_boundary'
-  | 'footprint';
+  | 'footprint'
+  | 'arrow_line'
+  | 'watercourse'
+  | 'canal'
+  | 'railway';
 
 export type LineStyle = 'solid' | 'dashed' | 'dotted';
 
@@ -229,6 +233,20 @@ export interface LayerGroupState {
   locked: boolean;
 }
 
+export interface TraceImage {
+  dataUrl: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  scale: number;
+  rotation: number;
+  opacity: number;
+  visible: boolean;
+  locked: boolean;
+  name?: string;
+}
+
 export interface MapPage {
   id: string;
   name: string;
@@ -239,6 +257,7 @@ export interface MapPage {
   layerOrder?: LayerGroupId[];
   layerState?: Partial<Record<LayerGroupId, LayerGroupState>>;
   suppressedFootprints?: string[];
+  traceImage?: TraceImage;
 }
 
 export interface RouteMapProject {

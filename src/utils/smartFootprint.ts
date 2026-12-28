@@ -2,8 +2,8 @@ import { LINE_PRESETS } from '../constants/template';
 import { HouseObject, LineObject, MapObject, MapPage } from '../types/map';
 import { generateId } from './id';
 
-export const SMART_FOOTPRINT_ANGLE_DEG = 35;
-export const SMART_FOOTPRINT_DISTANCE_FACTOR = 3;
+export const SMART_FOOTPRINT_ANGLE_DEG = 20;
+export const SMART_FOOTPRINT_DISTANCE_FACTOR = 1.2;
 
 export function footprintPairKey(fromHouseId: string, toHouseId: string): string {
   return `${fromHouseId}->${toHouseId}`;
@@ -64,8 +64,8 @@ function computeArrowGeometry(prev: HouseObject, curr: HouseObject): ArrowGeom |
  * Reconciles automatic smart footprint dashed arrows on the FootPrint layer.
  * - Never draws between every house.
  * - Draws a blue dashed arrow from lower # to higher # ONLY when:
- *   1. Route direction turns more than 35° (street turn), OR
- *   2. Gap between houses exceeds 3x house width.
+ *   1. Route direction turns more than 20° (street turn), OR
+ *   2. Gap between houses exceeds 1.2x house width.
  * - Preserves manual user adjustments unless one of that arrow's houses moved.
  * - Respects manually deleted footprints via `suppressedFootprints`.
  * - Never touches manually drawn (non-smart) footprint lines.

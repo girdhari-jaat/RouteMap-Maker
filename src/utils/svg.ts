@@ -18,6 +18,7 @@ import {
   PAGE_MARGIN,
   PAGE_WIDTH,
   TEMPLATE_COLORS,
+  getCompassOrientation,
   getDashArray,
 } from '../constants/template';
 import {
@@ -33,6 +34,11 @@ import {
 } from '../types/map';
 import { countHouses } from '../store/useEditorStore';
 import { generateId } from './id';
+import {
+  computeOffsetPolylines,
+  computeRailwayTies,
+  isLinearSymbolLineKind,
+} from './linearSymbols';
 
 const METADATA_ID = 'routemap-maker-data';
 
@@ -78,10 +84,17 @@ function renderSymbolSvgBody(
         <path d="M 25.2 22.5 L 25.2 18 A 2.5 2.5 0 0 0 20.8 16" fill="none" stroke="#ffffff" stroke-width="1.8" stroke-linecap="round"/>`;
     case 'shop':
       return `
-        <rect x="3" y="3" width="26" height="26" rx="4" fill="#1d4ed8"/>
-        <path d="M 7 10 L 10 10 L 12.2 19.5 L 22.2 19.5 L 24.2 13 L 11 13" fill="none" stroke="#ffffff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-        <circle cx="13.5" cy="23.5" r="1.8" fill="#ffffff"/>
-        <circle cx="21" cy="23.5" r="1.8" fill="#ffffff"/>`;
+        <rect x="5" y="14" width="22" height="12" fill="#f5ddb3" stroke="#2d4154" stroke-width="1.2"/>
+        <rect x="7.5" y="16.8" width="9" height="6.2" fill="#6fa3c2" stroke="#2d4154" stroke-width="1.1"/>
+        <path d="M 8.3 22.3 L 12.5 17.5 L 15 17.5 L 10.8 22.3 Z" fill="#bce0f0" opacity="0.85"/>
+        <rect x="18.6" y="16.8" width="6" height="9.2" fill="#2f485e" stroke="#2d4154" stroke-width="1"/>
+        <path d="M 5 8.5 L 3 13.8 A 2.6 2.6 0 0 0 8.2 13.8 L 9.6 8.5 Z" fill="#cf4a38" stroke="#2d4154" stroke-width="0.9" stroke-linejoin="round"/>
+        <path d="M 9.6 8.5 L 8.2 13.8 A 2.6 2.6 0 0 0 13.4 13.8 L 13.8 8.5 Z" fill="#fef1d6" stroke="#2d4154" stroke-width="0.9" stroke-linejoin="round"/>
+        <path d="M 13.8 8.5 L 13.4 13.8 A 2.6 2.6 0 0 0 18.6 13.8 L 18.2 8.5 Z" fill="#cf4a38" stroke="#2d4154" stroke-width="0.9" stroke-linejoin="round"/>
+        <path d="M 18.2 8.5 L 18.6 13.8 A 2.6 2.6 0 0 0 23.8 13.8 L 22.4 8.5 Z" fill="#fef1d6" stroke="#2d4154" stroke-width="0.9" stroke-linejoin="round"/>
+        <path d="M 22.4 8.5 L 23.8 13.8 A 2.6 2.6 0 0 0 29 13.8 L 27 8.5 Z" fill="#cf4a38" stroke="#2d4154" stroke-width="0.9" stroke-linejoin="round"/>
+        <rect x="3.5" y="5" width="25" height="3.5" rx="0.6" fill="#2d4154"/>
+        <rect x="3.5" y="25.5" width="25" height="2" rx="0.6" fill="#2d4154"/>`;
     case 'mosque':
       return `
         <rect x="6" y="18" width="20" height="10" fill="#111827"/>
@@ -224,13 +237,11 @@ function renderSymbolSvgBody(
         <path d="M 8.5 15.5 C 10.5 13.8 16.5 13.6 21 14.8 C 23 15.3 23.5 16.8 21.5 17.5 C 17.5 18.8 11.5 18.5 9 17.1 C 8.2 16.7 8 15.9 8.5 15.5 Z" fill="#bae6fd" fill-opacity="0.75"/>`;
     case 'watercourse':
       return `
-        <rect x="1" y="11" width="30" height="10" fill="#f8fafc"/>
-        <rect x="1" y="14.5" width="22" height="3.2" fill="#5eead4" fill-opacity="0.85"/>
-        <rect x="23" y="15.1" width="8" height="2" fill="#99f6e4" fill-opacity="0.7"/>
-        <line x1="1" y1="11" x2="31" y2="11" stroke="#6b7280" stroke-width="0.9"/>
-        <line x1="1" y1="21" x2="31" y2="21" stroke="#6b7280" stroke-width="0.9"/>
-        <line x1="1.5" y1="13.4" x2="30.5" y2="13.4" stroke="#4b5563" stroke-width="0.9" stroke-dasharray="1.2 2.2"/>
-        <line x1="1.5" y1="18.8" x2="30.5" y2="18.8" stroke="#4b5563" stroke-width="0.9" stroke-dasharray="1.2 2.2"/>`;
+        <rect x="1" y="10.5" width="30" height="11" rx="2" fill="#8c6239"/>
+        <rect x="1" y="12.6" width="30" height="6.8" fill="#67e8f9"/>
+        <line x1="2" y1="14.4" x2="30" y2="14.4" stroke="#0e7490" stroke-width="0.8" stroke-dasharray="3 4" stroke-opacity="0.6"/>
+        <line x1="2" y1="17.8" x2="30" y2="17.8" stroke="#0e7490" stroke-width="0.8" stroke-dasharray="3 4" stroke-opacity="0.6"/>
+        <line x1="2.5" y1="16" x2="29.5" y2="16" stroke="#ecfeff" stroke-width="1.2" stroke-dasharray="5 6" stroke-linecap="round"/>`;
     case 'market':
       return `
         <rect x="2" y="9.5" width="28" height="15.5" fill="#e5d9c5" stroke="#6b5b47" stroke-width="1.1"/>
@@ -408,12 +419,75 @@ function renderObjectSvg(obj: MapObject, markerDefs: Map<string, string>): strin
 
   if (obj.type === 'line') {
     const l = obj as LineObject;
+    const toPtsAttr = (flat: number[]) => {
+      const out: string[] = [];
+      for (let i = 0; i + 1 < flat.length; i += 2) {
+        out.push(`${flat[i]},${flat[i + 1]}`);
+      }
+      return out.join(' ');
+    };
+    const ptsAttr = toPtsAttr(l.points);
+
+    if (isLinearSymbolLineKind(l.lineKind)) {
+      const w = Math.max(4, l.strokeWidth);
+      if (l.lineKind === 'road') {
+        const { left, right } = computeOffsetPolylines(l.points, w * 0.4);
+        const edgeW = Math.max(0.75, w * 0.075);
+        const centerW = Math.max(1.1, w * 0.1);
+        const dashA = Math.max(7, w * 0.8);
+        const dashB = Math.max(6, w * 0.65);
+        const leftSvg = left.length >= 4 ? `<polyline points="${toPtsAttr(left)}" fill="none" stroke="#f8fafc" stroke-width="${edgeW}" stroke-linecap="butt" stroke-linejoin="round"/>` : '';
+        const rightSvg = right.length >= 4 ? `<polyline points="${toPtsAttr(right)}" fill="none" stroke="#f8fafc" stroke-width="${edgeW}" stroke-linecap="butt" stroke-linejoin="round"/>` : '';
+        return `<g id="${escXml(obj.id)}" transform="${tf}"${op}>
+          <polyline points="${ptsAttr}" fill="none" stroke="#4f6372" stroke-width="${w}" stroke-linecap="butt" stroke-linejoin="round"/>
+          ${leftSvg}
+          ${rightSvg}
+          <polyline points="${ptsAttr}" fill="none" stroke="#f8fafc" stroke-width="${centerW}" stroke-dasharray="${dashA} ${dashB}" stroke-linecap="butt" stroke-linejoin="round"/>
+        </g>`;
+      }
+      if (l.lineKind === 'canal') {
+        const dashA = Math.max(8, w * 1.1);
+        const dashB = Math.max(10, w * 1.4);
+        return `<g id="${escXml(obj.id)}" transform="${tf}"${op}>
+          <polyline points="${ptsAttr}" fill="none" stroke="#1d4ed8" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>
+          <polyline points="${ptsAttr}" fill="none" stroke="#93c5fd" stroke-width="${Math.max(2, w * 0.6)}" stroke-linecap="round" stroke-linejoin="round"/>
+          <polyline points="${ptsAttr}" fill="none" stroke="#eff6ff" stroke-width="${Math.max(1, w * 0.14)}" stroke-dasharray="${dashA} ${dashB}" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>`;
+      }
+      if (l.lineKind === 'watercourse') {
+        const { left, right } = computeOffsetPolylines(l.points, w * 0.28);
+        const rippleW = Math.max(0.75, w * 0.08);
+        const flowW = Math.max(1, w * 0.13);
+        const flowA = Math.max(6, w * 0.65);
+        const flowB = Math.max(7, w * 0.8);
+        const leftSvg = left.length >= 4 ? `<polyline points="${toPtsAttr(left)}" fill="none" stroke="#0e7490" stroke-width="${rippleW}" stroke-dasharray="3 4.5" stroke-opacity="0.55" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+        const rightSvg = right.length >= 4 ? `<polyline points="${toPtsAttr(right)}" fill="none" stroke="#0e7490" stroke-width="${rippleW}" stroke-dasharray="3 4.5" stroke-opacity="0.55" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+        return `<g id="${escXml(obj.id)}" transform="${tf}"${op}>
+          <polyline points="${ptsAttr}" fill="none" stroke="#8c6239" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>
+          <polyline points="${ptsAttr}" fill="none" stroke="#67e8f9" stroke-width="${Math.max(2.6, w - 2.4)}" stroke-linecap="round" stroke-linejoin="round"/>
+          ${leftSvg}
+          ${rightSvg}
+          <polyline points="${ptsAttr}" fill="none" stroke="#ecfeff" stroke-width="${flowW}" stroke-dasharray="${flowA} ${flowB}" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>`;
+      }
+      // railway
+      const railHalf = w * 0.36;
+      const railStroke = Math.max(1.4, w * 0.17);
+      const tieHalf = w * 0.62;
+      const tieSpacing = Math.max(8, w * 0.92);
+      const tieStroke = Math.max(1.2, w * 0.15);
+      const { left, right } = computeOffsetPolylines(l.points, railHalf);
+      const ties = computeRailwayTies(l.points, tieSpacing, tieHalf);
+      const tiesSvg = ties
+        .map((s) => `<line x1="${s[0].toFixed(1)}" y1="${s[1].toFixed(1)}" x2="${s[2].toFixed(1)}" y2="${s[3].toFixed(1)}" stroke="#111827" stroke-width="${tieStroke}" stroke-linecap="round"/>`)
+        .join('');
+      const leftRail = left.length >= 4 ? `<polyline points="${toPtsAttr(left)}" fill="none" stroke="#111827" stroke-width="${railStroke}" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+      const rightRail = right.length >= 4 ? `<polyline points="${toPtsAttr(right)}" fill="none" stroke="#111827" stroke-width="${railStroke}" stroke-linecap="round" stroke-linejoin="round"/>` : '';
+      return `<g id="${escXml(obj.id)}" transform="${tf}"${op}>${tiesSvg}${leftRail}${rightRail}</g>`;
+    }
+
     const dash = getDashArray(l.lineStyle, l.strokeWidth);
     const dashAttr = dash.length ? ` stroke-dasharray="${dash.join(' ')}"` : '';
-    const pts: string[] = [];
-    for (let i = 0; i < l.points.length; i += 2) {
-      pts.push(`${l.points[i]},${l.points[i + 1]}`);
-    }
     const ensureArrowMarker = (color: string) => {
       const key = `arrow-${color.replace('#', '')}`;
       if (!markerDefs.has(key)) {
@@ -427,7 +501,7 @@ function renderObjectSvg(obj: MapObject, markerDefs: Map<string, string>): strin
     const mStart = l.arrowStart ? ` marker-start="url(#${ensureArrowMarker(l.stroke)})"` : '';
     const mEnd = l.arrowEnd ? ` marker-end="url(#${ensureArrowMarker(l.stroke)})"` : '';
     const tag = l.closed ? 'polygon' : 'polyline';
-    return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><${tag} points="${pts.join(' ')}" fill="none" stroke="${escXml(l.stroke)}" stroke-width="${l.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}${mStart}${mEnd}/></g>`;
+    return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><${tag} points="${ptsAttr}" fill="none" stroke="${escXml(l.stroke)}" stroke-width="${l.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}${mStart}${mEnd}/></g>`;
   }
 
   if (obj.type === 'shape') {
@@ -490,11 +564,18 @@ function renderTemplateSvg(page: MapPage): string {
     const cy = 19 + idx * 23.8;
     let icon = '';
     if (item.kind === 'line' && item.lineKind) {
-      const p = LINE_PRESETS[item.lineKind];
-      const dash = p.dash.length ? ` stroke-dasharray="${p.dash.join(' ')}"` : '';
-      icon = `<line x1="10" y1="${cy}" x2="${p.arrowEnd ? 49 : 56}" y2="${cy}" stroke="${p.stroke}" stroke-width="${Math.min(7, p.strokeWidth)}" stroke-linecap="round"${dash}/>`;
-      if (p.arrowEnd) {
-        icon += `<path d="M 47 ${cy - 4} L 56 ${cy} L 47 ${cy + 4} Z" fill="${p.stroke}"/>`;
+      if (item.lineKind === 'road') {
+        icon = `<rect x="10" y="${cy - 5.5}" width="46" height="11" fill="#4f6372"/>
+          <line x1="10" y1="${cy - 4}" x2="56" y2="${cy - 4}" stroke="#f8fafc" stroke-width="0.9"/>
+          <line x1="10" y1="${cy + 4}" x2="56" y2="${cy + 4}" stroke="#f8fafc" stroke-width="0.9"/>
+          <line x1="11" y1="${cy}" x2="55" y2="${cy}" stroke="#f8fafc" stroke-width="1.2" stroke-dasharray="6 5"/>`;
+      } else {
+        const p = LINE_PRESETS[item.lineKind];
+        const dash = p.dash.length ? ` stroke-dasharray="${p.dash.join(' ')}"` : '';
+        icon = `<line x1="10" y1="${cy}" x2="${p.arrowEnd ? 49 : 56}" y2="${cy}" stroke="${p.stroke}" stroke-width="${Math.min(7, p.strokeWidth)}" stroke-linecap="round"${dash}/>`;
+        if (p.arrowEnd) {
+          icon += `<path d="M 47 ${cy - 4} L 56 ${cy} L 47 ${cy + 4} Z" fill="${p.stroke}"/>`;
+        }
       }
     } else if (item.kind === 'symbol' && item.symbolKind) {
       icon = `<g transform="translate(32,${cy}) scale(${22 / 32}) translate(-16,-16)">${renderSymbolSvgBody(item.symbolKind)}</g>`;
@@ -511,21 +592,28 @@ function renderTemplateSvg(page: MapPage): string {
       <line x1="0" y1="30" x2="${INFO_PANEL_SIZE.width}" y2="30" stroke="${TEMPLATE_COLORS.panelBorder}" stroke-width="0.8" opacity="0.3"/>
       ${rowsMarkup}
     </g>
-    <g transform="translate(${compassPos.x},${compassPos.y})">
-      <text x="0" y="-44" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="#111827">N</text>
-      <text x="0" y="56" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="#111827">S</text>
-      <text x="51" y="6" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="#111827">E</text>
-      <text x="-53" y="6" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="#111827">W</text>
+    ${(() => {
+      const o = getCompassOrientation(page.fields.direction || 'N');
+      return `<g transform="translate(${compassPos.x},${compassPos.y})">
+      <text x="0" y="-44" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="${o.top === 'N' ? '#dc1e1e' : '#111827'}">${o.top}</text>
+      <text x="0" y="56" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="${o.bottom === 'N' ? '#dc1e1e' : '#111827'}">${o.bottom}</text>
+      <text x="51" y="6" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="${o.right === 'N' ? '#dc1e1e' : '#111827'}">${o.right}</text>
+      <text x="-53" y="6" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="${o.left === 'N' ? '#dc1e1e' : '#111827'}">${o.left}</text>
       <line x1="0" y1="-34" x2="0" y2="34" stroke="#111827" stroke-width="1.6"/>
       <line x1="-34" y1="0" x2="34" y2="0" stroke="#111827" stroke-width="1.6"/>
-      <path d="M 0 -38 L -3.5 -30 L 3.5 -30 Z" fill="#111827"/>
-      <path d="M 0 38 L -3.5 30 L 3.5 30 Z" fill="#111827"/>
-      <path d="M 38 0 L 30 -3.5 L 30 3.5 Z" fill="#111827"/>
-      <path d="M -38 0 L -30 -3.5 L -30 3.5 Z" fill="#111827"/>
+      <path d="M 0 -38 L -3.5 -30 L 3.5 -30 Z" fill="${o.top === 'N' ? '#dc1e1e' : '#111827'}"/>
+      <path d="M 0 38 L -3.5 30 L 3.5 30 Z" fill="${o.bottom === 'N' ? '#dc1e1e' : '#111827'}"/>
+      <path d="M 38 0 L 30 -3.5 L 30 3.5 Z" fill="${o.right === 'N' ? '#dc1e1e' : '#111827'}"/>
+      <path d="M -38 0 L -30 -3.5 L -30 3.5 Z" fill="${o.left === 'N' ? '#dc1e1e' : '#111827'}"/>
       <circle cx="0" cy="0" r="16" fill="#f3f4f6" stroke="#c8237e" stroke-width="1.2"/>
       <circle cx="0" cy="0" r="13" fill="none" stroke="#111827" stroke-width="1"/>
       <path d="M 0 -13 L 3.6 -3.6 L 13 0 L 3.6 3.6 L 0 13 L -3.6 3.6 L -13 0 L -3.6 -3.6 Z" fill="#d1d5db" stroke="#111827" stroke-width="1.2"/>
-    </g>
+      <g transform="rotate(${o.northAngle})">
+        <path d="M 0 -13 L 3.6 -3.6 L 0 0 Z" fill="#dc1e1e" opacity="0.65"/>
+        <path d="M 0 -13 L -3.6 -3.6 L 0 0 Z" fill="#111827" opacity="0.25"/>
+      </g>
+    </g>`;
+    })()}
     <g transform="translate(${legendPos.x},${legendPos.y})">
       <rect width="${LEGEND_PANEL_SIZE.width}" height="${LEGEND_PANEL_SIZE.height}" fill="#ffffff" stroke="${TEMPLATE_COLORS.panelBorder}" stroke-width="1.8"/>
       ${legendMarkup}
@@ -554,16 +642,11 @@ function renderTemplateSvg(page: MapPage): string {
       </g>
       ${(() => {
         const dir = page.fields.direction || 'N';
-        const rot = dir === 'E' ? 90 : dir === 'S' ? 180 : dir === 'W' ? 270 : 0;
-        const lx = dir === 'E' ? -3 : dir === 'W' ? 3 : 0;
-        const ly = dir === 'N' ? 8 : dir === 'S' ? 0 : 4;
         return `<g transform="translate(956,20)">
           <circle cx="0" cy="0" r="17" fill="#24457c" stroke="${TEMPLATE_COLORS.panelBorder}" stroke-width="1.2"/>
           <circle cx="0" cy="0" r="14.5" fill="none" stroke="#93c5fd" stroke-width="0.75" opacity="0.45"/>
-          <g transform="rotate(${rot})">
-            <path d="M 0 -14 L -4.2 -8.2 L 4.2 -8.2 Z" fill="#ffffff"/>
-          </g>
-          <text x="${lx}" y="${ly}" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="12" font-weight="700" fill="#ffffff">${dir}</text>
+          <path d="M 0 -14 L -4.2 -8.2 L 4.2 -8.2 Z" fill="#ffffff"/>
+          <text x="0" y="8" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="12" font-weight="700" fill="#ffffff">${dir}</text>
         </g>`;
       })()}
     </g>
@@ -590,7 +673,8 @@ export function exportPageToSvg(page: MapPage): string {
     })
     .join('\n');
 
-  const safeJson = JSON.stringify(page).replace(/\]\]>/g, ']]]]><![CDATA[>');
+  const { traceImage: _traceExcluded, ...exportPageMeta } = page;
+  const safeJson = JSON.stringify(exportPageMeta).replace(/\]\]>/g, ']]]]><![CDATA[>');
 
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="297mm" height="210mm" viewBox="0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}">

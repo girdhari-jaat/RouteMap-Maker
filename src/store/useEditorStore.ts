@@ -30,8 +30,10 @@ import {
   TemplateOffsets,
   TextSettings,
   ToolMode,
+  TraceImage,
 } from '../types/map';
 import { generateId } from '../utils/id';
+import { isLinearSymbolLineKind } from '../utils/linearSymbols';
 import {
   footprintPairKey,
   isSmartFootprintEnabled,
@@ -207,6 +209,10 @@ interface EditorState {
   updateTemplateOffset: (key: keyof TemplateOffsets, x: number, y: number) => void;
   resetTemplateOffsets: () => void;
 
+  // Background trace image (per page, excluded from exports)
+  setTraceImage: (trace: TraceImage | undefined) => void;
+  updateTraceImage: (patch: Partial<TraceImage>) => void;
+
   // Object operations
   addHouseAt: (x: number, y: number) => HouseObject;
   addObject: (obj: MapObject, recordHistory?: boolean) => void;
@@ -362,7 +368,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         stroke: preset.stroke,
         strokeWidth: preset.strokeWidth,
         lineStyle: preset.lineStyle,
-        tension: kind === 'footprint' ? 0.15 : 0,
+        tension: kind === 'footprint' ? 0.15 : kind === 'arrow_line' ? 0.3 : 0,
         arrowStart: preset.arrowStart,
         arrowEnd: preset.arrowEnd,
       },
@@ -371,6 +377,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   setActiveSymbolKind: (kind) => {
+    if (isLinearSymbolLineKind(kind)) {
+      set({ activeSymbolKind: kind });
+      get().setActiveLineKind(kind);
+      return;
+    }
     set({ toolMode: 'SYMBOL', activeSymbolKind: kind, editingTextId: null });
   },
 
@@ -672,6 +683,32 @@ export const useEditorStore = create<EditorState>((set, get) => ({
                   [key]: { x, y },
                 },
               }
+            : p
+        ),
+      },
+    }));
+    scheduleSave(get);
+  },
+
+  setTraceImage: (trace) => {
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) =>
+          p.id === s.project.activePageId ? { ...p, traceImage: trace } : p
+        ),
+      },
+    }));
+    scheduleSave(get);
+  },
+
+  updateTraceImage: (patch) => {
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) =>
+          p.id === s.project.activePageId && p.traceImage
+            ? { ...p, traceImage: { ...p.traceImage, ...patch } }
             : p
         ),
       },
