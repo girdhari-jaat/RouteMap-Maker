@@ -48,7 +48,16 @@ export type SymbolKind =
   | 'watercourse'
   | 'canal'
   | 'water_tank'
-  | 'compass';
+  | 'compass'
+  | 'pond'
+  | 'market'
+  | 'petrol_pump'
+  | 'tree_2'
+  | 'flower'
+  | 'railway'
+  | 'tower'
+  | 'hotel'
+  | 'transit_point';
 
 export type ShapeKind =
   | 'rectangle'
@@ -158,6 +167,7 @@ export interface TemplateFields {
   villageName: string;
   firstHouseLabel: string;
   endHouseLabel: string;
+  cvsLabel?: string;
   direction?: MapDirection;
 }
 

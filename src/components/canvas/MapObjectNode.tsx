@@ -241,15 +241,19 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
       const fill = h.status === 'normal' ? h.fillColor || colors.fill : colors.fill;
       const half = h.size / 2;
 
-      let numX = -22;
+      let numX = -26;
       let numY = half + 1;
-      let numW = 44;
+      let numW = 52;
+      let numH: number | undefined;
       let numAlign: 'center' | 'left' = 'center';
 
       if (h.numberPosition === 'top') {
         numY = -half - h.numberFontSize - 3;
       } else if (h.numberPosition === 'inside') {
-        numY = -h.numberFontSize * 0.35;
+        // House body rect spans y=14..27.5 in 32x32 base box (center y=20.75 vs group origin y=16)
+        const bodyCenterY = h.size * ((20.75 - 16) / 32);
+        numH = h.numberFontSize + 4;
+        numY = bodyCenterY - numH / 2;
       } else if (h.numberPosition === 'right') {
         numX = half + 3;
         numY = -h.numberFontSize / 2;
@@ -306,6 +310,8 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
             x={numX}
             y={numY}
             width={numW}
+            height={numH}
+            verticalAlign={h.numberPosition === 'inside' ? 'middle' : 'top'}
             text={String(h.houseNumber)}
             fontSize={h.numberFontSize}
             fontStyle="bold"

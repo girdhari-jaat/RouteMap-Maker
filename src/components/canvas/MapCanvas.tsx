@@ -1617,7 +1617,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
               onChange={(e) =>
                 updateTemplateField(
                   editingTemplateField.field as keyof TemplateFields,
-                  e.target.value
+                  e.target.value,
+                  editingTemplateField.field === 'villageName' ? 'page' : undefined
                 )
               }
               onKeyDown={(e) => {

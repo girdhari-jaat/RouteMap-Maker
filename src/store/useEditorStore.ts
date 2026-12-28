@@ -53,9 +53,9 @@ function createBlankPage(dayIndex = 1, name?: string): MapPage {
     houseSettings: {
       startNumber: 1,
       nextNumber: 1,
-      size: 28,
-      numberFontSize: 10,
-      numberPosition: 'bottom',
+      size: 36,
+      numberFontSize: 12,
+      numberPosition: 'inside',
       smartFootprint: true,
     },
     layerOrder: [...DEFAULT_LAYER_ORDER],
@@ -63,15 +63,24 @@ function createBlankPage(dayIndex = 1, name?: string): MapPage {
   };
 }
 
+const SHARED_TEMPLATE_FIELDS = new Set<keyof TemplateFields>([
+  'uc',
+  'villageName',
+  'aic',
+  'teamNo',
+]);
+
 function createInitialProject(): RouteMapProject {
-  const firstPage = createBlankPage(1, 'Page-1');
+  const page1 = createBlankPage(1, 'Page-1');
+  const page2 = createBlankPage(2, 'Page-2');
+  const page3 = createBlankPage(3, 'Page-3');
   return {
     id: generateId('proj'),
     version: 1,
     title: 'Polio Route Map',
     updatedAt: Date.now(),
-    pages: [firstPage],
-    activePageId: firstPage.id,
+    pages: [page1, page2, page3],
+    activePageId: page1.id,
   };
 }
 
@@ -190,7 +199,11 @@ interface EditorState {
   importProject: (project: RouteMapProject) => void;
 
   // Template fields
-  updateTemplateField: (field: keyof TemplateFields, value: string) => void;
+  updateTemplateField: (
+    field: keyof TemplateFields,
+    value: string,
+    scope?: 'page' | 'all'
+  ) => void;
   updateTemplateOffset: (key: keyof TemplateOffsets, x: number, y: number) => void;
   resetTemplateOffsets: () => void;
 
@@ -508,10 +521,19 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   addPage: () => {
     const state = get();
     const nextNum = state.project.pages.length + 1;
+    const basePage =
+      state.project.pages.find((p) => p.id === state.project.activePageId) ||
+      state.project.pages[0];
     const newPage = createBlankPage(nextNum, `Page-${nextNum}`);
-    // Inherit only UC / AIC if user wants consistent campaign context? Wait:
-    // prompt states: "Keep all editable fields independent. Start with an empty drawing area."
-    // So keep every editable field completely fresh & independent!
+    if (basePage) {
+      newPage.fields = {
+        ...newPage.fields,
+        uc: basePage.fields.uc,
+        villageName: basePage.fields.villageName,
+        aic: basePage.fields.aic,
+        teamNo: basePage.fields.teamNo,
+      };
+    }
     set({
       project: {
         ...state.project,
@@ -617,12 +639,18 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     get().showToast(`Imported "${project.title}"`);
   },
 
-  updateTemplateField: (field, value) => {
+  updateTemplateField: (field, value, scope) => {
+    const syncAll =
+      scope === 'all'
+        ? true
+        : scope === 'page'
+        ? false
+        : SHARED_TEMPLATE_FIELDS.has(field);
     set((s) => ({
       project: {
         ...s.project,
         pages: s.project.pages.map((p) =>
-          p.id === s.project.activePageId
+          syncAll || p.id === s.project.activePageId
             ? { ...p, fields: { ...p.fields, [field]: value } }
             : p
         ),

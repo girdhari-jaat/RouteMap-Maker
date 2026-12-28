@@ -361,20 +361,20 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
           <Group
             onClick={(e) => {
               e.cancelBubble = true;
-              triggerEdit('villageName', 'Village Name', headerPos.x + 62, headerPos.y + 4, 240, 32);
+              triggerEdit('villageName', 'Village Name', headerPos.x + 56, headerPos.y + 4, 158, 32);
             }}
             onTap={(e) => {
               e.cancelBubble = true;
-              triggerEdit('villageName', 'Village Name', headerPos.x + 62, headerPos.y + 4, 240, 32);
+              triggerEdit('villageName', 'Village Name', headerPos.x + 56, headerPos.y + 4, 158, 32);
             }}
           >
-            <Rect x={2} y={2} width={300} height={36} fill="rgba(255,255,255,0.01)" />
+            <Rect x={2} y={2} width={214} height={36} fill="rgba(255,255,255,0.01)" />
             <Text
               x={4}
               y={4}
               height={32}
               text="Village"
-              fontSize={15}
+              fontSize={13.5}
               fontStyle="bold"
               fontFamily="DM Sans, sans-serif"
               fill="#111827"
@@ -382,12 +382,12 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
               listening={false}
             />
             <Text
-              x={64}
+              x={56}
               y={4}
-              width={236}
+              width={156}
               height={32}
               text={fields.villageName}
-              fontSize={15}
+              fontSize={13.5}
               fontStyle="bold"
               fontFamily="DM Sans, Noto Nastaliq Urdu, Noto Sans Arabic, sans-serif"
               fill={TEMPLATE_COLORS.titleBlue}
@@ -398,7 +398,7 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
             />
             {!fields.villageName && !isExporting && (
               <Line
-                points={[64, 29, 270, 29]}
+                points={[56, 29, 208, 29]}
                 stroke="#cbd5e1"
                 strokeWidth={1}
                 dash={[3, 3]}
@@ -409,16 +409,16 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
 
           {/* 1st House + Blue arrow circle + Pentagon label box */}
           <Group
-            x={308}
+            x={222}
             y={0}
             onClick={(e) => {
               e.cancelBubble = true;
               triggerEdit(
                 'firstHouseLabel',
                 '1st House',
-                headerPos.x + 415,
+                headerPos.x + 318,
                 headerPos.y + 5,
-                195,
+                128,
                 30
               );
             }}
@@ -427,9 +427,9 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
               triggerEdit(
                 'firstHouseLabel',
                 '1st House',
-                headerPos.x + 415,
+                headerPos.x + 318,
                 headerPos.y + 5,
-                195,
+                128,
                 30
               );
             }}
@@ -439,30 +439,30 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
               y={4}
               height={32}
               text="1st House"
-              fontSize={14}
+              fontSize={13}
               fontStyle="bold"
               fontFamily="DM Sans, sans-serif"
               fill="#111827"
               verticalAlign="middle"
               listening={false}
             />
-            <Group x={88} y={20}>
-              <KonvaSymbolGraphic kind="start_house" size={28} />
+            <Group x={80} y={20}>
+              <KonvaSymbolGraphic kind="start_house" size={24} />
             </Group>
-            {/* White pentagon arrow banner from Reference 3 */}
+            {/* White pentagon arrow banner */}
             <Path
-              data="M 106 7 L 282 7 L 302 20 L 282 33 L 106 33 Z"
+              data="M 96 7 L 218 7 L 232 20 L 218 33 L 96 33 Z"
               fill="#ffffff"
               stroke="#cbd5e1"
               strokeWidth={1}
             />
             <Text
-              x={112}
+              x={101}
               y={8}
-              width={170}
+              width={116}
               height={24}
               text={fields.firstHouseLabel}
-              fontSize={12.5}
+              fontSize={12}
               fontStyle="bold"
               fontFamily="DM Sans, Noto Sans Arabic, sans-serif"
               fill="#1129c6"
@@ -473,18 +473,18 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
             />
           </Group>
 
-          {/* End House/CVS + Red 'U' circle + label + purple CVS icon */}
+          {/* End House + Red 'U' circle + label */}
           <Group
-            x={626}
+            x={464}
             y={0}
             onClick={(e) => {
               e.cancelBubble = true;
               triggerEdit(
                 'endHouseLabel',
-                'End House / CVS',
-                headerPos.x + 766,
+                'End House',
+                headerPos.x + 566,
                 headerPos.y + 5,
-                136,
+                128,
                 30
               );
             }}
@@ -492,10 +492,10 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
               e.cancelBubble = true;
               triggerEdit(
                 'endHouseLabel',
-                'End House / CVS',
-                headerPos.x + 766,
+                'End House',
+                headerPos.x + 566,
                 headerPos.y + 5,
-                136,
+                128,
                 30
               );
             }}
@@ -504,24 +504,24 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
               x={0}
               y={4}
               height={32}
-              text="End House/CVS"
-              fontSize={13.5}
+              text="End House"
+              fontSize={13}
               fontStyle="bold"
               fontFamily="DM Sans, sans-serif"
               fill="#111827"
               verticalAlign="middle"
               listening={false}
             />
-            {/* Red-ringed 'U' indicator (exact match to Reference 3) */}
-            <Group x={122} y={20}>
-              <Circle x={0} y={0} radius={13} fill="#ffffff" stroke={TEMPLATE_COLORS.endRed} strokeWidth={3} />
+            {/* Red-ringed 'U' indicator */}
+            <Group x={86} y={20}>
+              <Circle x={0} y={0} radius={12} fill="#ffffff" stroke={TEMPLATE_COLORS.endRed} strokeWidth={2.6} />
               <Text
-                x={-11}
-                y={-9}
-                width={22}
-                height={18}
+                x={-10}
+                y={-8}
+                width={20}
+                height={16}
                 text="U"
-                fontSize={15}
+                fontSize={13.5}
                 fontStyle="bold"
                 fontFamily="DM Sans, sans-serif"
                 fill="#111827"
@@ -531,18 +531,18 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
               />
             </Group>
             <Rect
-              x={140}
+              x={102}
               y={7}
-              width={130}
+              width={128}
               height={26}
               fill="#ffffff"
               stroke="#e2e8f0"
               strokeWidth={1}
             />
             <Text
-              x={145}
+              x={107}
               y={8}
-              width={120}
+              width={118}
               height={24}
               text={fields.endHouseLabel}
               fontSize={12}
@@ -554,10 +554,75 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
               wrap="none"
               listening={false}
             />
+          </Group>
+
+          {/* CVS + Purple CVS icon + editable household name box */}
+          <Group
+            x={704}
+            y={0}
+            onClick={(e) => {
+              e.cancelBubble = true;
+              triggerEdit(
+                'cvsLabel',
+                'CVS (Household Name)',
+                headerPos.x + 769,
+                headerPos.y + 5,
+                159,
+                30
+              );
+            }}
+            onTap={(e) => {
+              e.cancelBubble = true;
+              triggerEdit(
+                'cvsLabel',
+                'CVS (Household Name)',
+                headerPos.x + 769,
+                headerPos.y + 5,
+                159,
+                30
+              );
+            }}
+          >
+            <Text
+              x={0}
+              y={4}
+              height={32}
+              text="CVS"
+              fontSize={13}
+              fontStyle="bold"
+              fontFamily="DM Sans, sans-serif"
+              fill="#111827"
+              verticalAlign="middle"
+              listening={false}
+            />
             {/* Purple CVS 3-people circle */}
-            <Group x={290} y={20} listening={false}>
-              <KonvaSymbolGraphic kind="cvs" size={30} />
+            <Group x={48} y={20} listening={false}>
+              <KonvaSymbolGraphic kind="cvs" size={26} />
             </Group>
+            <Rect
+              x={65}
+              y={7}
+              width={159}
+              height={26}
+              fill="#ffffff"
+              stroke="#e2e8f0"
+              strokeWidth={1}
+            />
+            <Text
+              x={70}
+              y={8}
+              width={149}
+              height={24}
+              text={fields.cvsLabel || ''}
+              fontSize={12}
+              fontStyle="bold"
+              fontFamily="DM Sans, Noto Sans Arabic, sans-serif"
+              fill={TEMPLATE_COLORS.cvsPurple}
+              verticalAlign="middle"
+              ellipsis
+              wrap="none"
+              listening={false}
+            />
           </Group>
 
           {/* Top-right editable Direction Arrow badge (North / East / South / West) */}

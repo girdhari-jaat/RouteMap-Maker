@@ -56,10 +56,7 @@ function renderSymbolSvgBody(
       const f = fillColor || '#fff8f1';
       return `
         <rect x="6" y="14" width="20" height="13.5" fill="${f}" stroke="${s}" stroke-width="1.8"/>
-        <polyline points="3,15 16,4.5 29,15" fill="none" stroke="${s}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
-        <rect x="13" y="19.5" width="6" height="8" fill="${f}" stroke="${s}" stroke-width="1.4"/>
-        <rect x="8.2" y="17" width="3.2" height="3.2" fill="#fff" stroke="${s}" stroke-width="1.1"/>
-        <rect x="20.6" y="17" width="3.2" height="3.2" fill="#fff" stroke="${s}" stroke-width="1.1"/>`;
+        <polyline points="3,15 16,4.5 29,15" fill="none" stroke="${s}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>`;
     }
     case 'settlement':
       return `
@@ -121,11 +118,29 @@ function renderSymbolSvgBody(
         <path d="M 25 5.5 L 30.8 7.8 L 25 10.2 Z" fill="#16803c"/>`;
     case 'madarsa':
       return `
-        <path d="M 12.2 11.5 C 12.2 8.2 14 6.5 16 5.5 C 18 6.5 19.8 8.2 19.8 11.5 Z" fill="#166534"/>
-        <line x1="16" y1="2.5" x2="16" y2="5.8" stroke="#166534" stroke-width="1.6"/>
-        <rect x="6.5" y="15" width="19" height="12.5" fill="#f0fdf4" stroke="#166534" stroke-width="1.8"/>
-        <polyline points="4,16 16,7.5 28,16" fill="none" stroke="#166534" stroke-width="2" stroke-linejoin="round"/>
-        <text x="16" y="24.5" text-anchor="middle" fill="#166534" font-size="10.5" font-weight="700" font-family="DM Sans, sans-serif">M</text>`;
+        <rect x="4.5" y="9.5" width="3.2" height="18.5" fill="#b8bcc2" stroke="#4b5563" stroke-width="0.9"/>
+        <rect x="4" y="12" width="4.2" height="1.4" fill="#6b7280"/>
+        <rect x="4" y="16.5" width="4.2" height="1.4" fill="#6b7280"/>
+        <path d="M 4.5 9.5 L 6.1 4.5 L 7.7 9.5 Z" fill="#6b7280" stroke="#4b5563" stroke-width="0.7"/>
+        <line x1="6.1" y1="2.5" x2="6.1" y2="4.8" stroke="#374151" stroke-width="1"/>
+        <path d="M 12.2 17 C 12.2 12 14.5 9.2 17.5 8.5 C 20.5 9.2 22.8 12 22.8 17 Z" fill="#b8bcc2" stroke="#4b5563" stroke-width="1"/>
+        <line x1="17.5" y1="5.8" x2="17.5" y2="8.8" stroke="#374151" stroke-width="1"/>
+        <rect x="17.5" y="6" width="2.4" height="1.6" fill="#4b5563"/>
+        <rect x="4" y="17" width="25" height="11" fill="#d1d5db" stroke="#4b5563" stroke-width="1.1"/>
+        <rect x="5.5" y="18.6" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" stroke-width="0.5"/>
+        <rect x="8.2" y="18.6" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" stroke-width="0.5"/>
+        <rect x="5.5" y="21.5" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" stroke-width="0.5"/>
+        <rect x="8.2" y="21.5" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" stroke-width="0.5"/>
+        <rect x="5.5" y="24.4" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" stroke-width="0.5"/>
+        <rect x="8.2" y="24.4" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" stroke-width="0.5"/>
+        <rect x="23.8" y="18.6" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" stroke-width="0.5"/>
+        <rect x="26.2" y="18.6" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" stroke-width="0.5"/>
+        <rect x="23.8" y="21.5" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" stroke-width="0.5"/>
+        <rect x="26.2" y="21.5" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" stroke-width="0.5"/>
+        <rect x="23.8" y="24.4" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" stroke-width="0.5"/>
+        <rect x="26.2" y="24.4" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" stroke-width="0.5"/>
+        <rect x="11.5" y="17" width="11" height="11" fill="#b8bcc2" stroke="#4b5563" stroke-width="0.9"/>
+        <path d="M 13.5 28 L 13.5 22.8 A 3.5 3.5 0 0 1 20.5 22.8 L 20.5 28 Z" fill="#8f959e" stroke="#4b5563" stroke-width="0.8"/>`;
     case 'health_house':
       return `
         <path d="M 19.5 3.8 A 4.8 4.8 0 1 0 19.5 11.4 A 3.9 3.9 0 1 1 19.5 3.8 Z" fill="#111827"/>
@@ -135,11 +150,11 @@ function renderSymbolSvgBody(
         <path d="M 13 27 L 13 21 L 19 21 L 19 27" fill="none" stroke="#111827" stroke-width="1.6"/>`;
     case 'health_facility':
       return `
-        <rect x="4.5" y="10" width="23" height="17.5" rx="2" fill="#fef2f2" stroke="#1e3a8a" stroke-width="1.8"/>
-        <rect x="9.5" y="4.5" width="13" height="6" rx="1" fill="#1e3a8a"/>
-        <text x="16" y="9.2" text-anchor="middle" fill="#ffffff" font-size="4.8" font-weight="700" font-family="DM Sans, sans-serif">TSC</text>
-        <line x1="16" y1="14" x2="16" y2="23" stroke="#dc2626" stroke-width="3" stroke-linecap="round"/>
-        <line x1="11.5" y1="18.5" x2="20.5" y2="18.5" stroke="#dc2626" stroke-width="3" stroke-linecap="round"/>`;
+        <path d="M 16 1.5 L 18.8 5.2 L 17.3 5.2 L 17.3 9 L 21.8 6.8 L 22.5 5.2 L 26.8 6.5 L 24.4 10.2 L 23.6 9.1 L 20.6 12 L 24.6 13.8 L 26 12.8 L 27.6 17 L 23.1 17.6 L 23.4 16.3 L 19.8 15.6 L 20.8 19.4 L 22.1 19.9 L 19.4 23.4 L 16.8 19.8 L 16 20 L 15.2 19.8 L 12.6 23.4 L 9.9 19.9 L 11.2 19.4 L 12.2 15.6 L 8.6 16.3 L 8.9 17.6 L 4.4 17 L 6 12.8 L 7.4 13.8 L 11.4 12 L 8.4 9.1 L 7.6 10.2 L 5.2 6.5 L 9.5 5.2 L 10.2 6.8 L 14.7 9 L 14.7 5.2 L 13.2 5.2 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="0.9" stroke-linejoin="round"/>
+        <circle cx="16" cy="13.5" r="6.4" fill="#e5e7eb" stroke="#9ca3af" stroke-width="0.7"/>
+        <path d="M 17.6 9.4 A 4.4 4.4 0 1 0 17.6 17.6 A 3.4 3.4 0 1 1 17.6 9.4 Z" fill="#dc2626"/>
+        <path d="M 17.6 11.6 L 18.1 12.9 L 19.5 12.9 L 18.4 13.7 L 18.8 15 L 17.6 14.2 L 16.4 15 L 16.8 13.7 L 15.7 12.9 L 17.1 12.9 Z" fill="#dc2626"/>
+        <text x="16" y="29.8" text-anchor="middle" fill="#1d4ed8" font-size="7.8" font-weight="700" font-family="DM Sans, sans-serif">TSC</text>`;
     case 'mmp':
       return `
         <ellipse cx="16" cy="16" rx="15" ry="11" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.6" stroke-dasharray="3 2"/>
@@ -147,12 +162,13 @@ function renderSymbolSvgBody(
         <text x="16" y="23" text-anchor="middle" fill="#1d3c78" font-size="7.2" font-weight="700" font-family="DM Sans, sans-serif">MMP</text>`;
     case 'brick_kiln':
       return `
-        <circle cx="19" cy="4.5" r="2" fill="rgba(148,163,184,0.65)"/>
-        <circle cx="22.5" cy="3" r="1.5" fill="rgba(148,163,184,0.5)"/>
-        <path d="M 13.5 18.5 L 14.8 6.5 L 17.2 6.5 L 18.5 18.5 Z" fill="#9a3412" stroke="#7c2d12" stroke-width="1.2"/>
-        <ellipse cx="16" cy="23" rx="12.5" ry="5.8" fill="#fde68a" stroke="#9a3412" stroke-width="1.8"/>
-        <line x1="7" y1="22.5" x2="25" y2="22.5" stroke="#b45309" stroke-width="1.1"/>
-        <line x1="10" y1="25.5" x2="22" y2="25.5" stroke="#b45309" stroke-width="1.1"/>`;
+        <path d="M 13.2 6.2 C 13.5 3.8 16.5 3.5 19.5 3 C 22 2.6 24.5 2 26.5 2.4 C 24 3.8 21 4.8 18 5.4 C 16 5.8 14.8 6.4 14 7 Z" fill="rgba(107,114,128,0.65)"/>
+        <path d="M 11.6 22.8 L 12.4 7 L 14.4 7 L 15.2 22.8 Z" fill="#9ca3af" stroke="#4b5563" stroke-width="1" stroke-linejoin="round"/>
+        <rect x="12" y="6.6" width="2.8" height="1.2" fill="#6b7280" stroke="#4b5563" stroke-width="0.6"/>
+        <rect x="10.2" y="22.8" width="6.4" height="6" fill="#e5e7eb" stroke="#4b5563" stroke-width="1.1"/>
+        <line x1="11.8" y1="23.2" x2="11.8" y2="28.4" stroke="#4b5563" stroke-width="0.9"/>
+        <line x1="13.4" y1="23.2" x2="13.4" y2="28.4" stroke="#4b5563" stroke-width="0.9"/>
+        <line x1="15" y1="23.2" x2="15" y2="28.4" stroke="#4b5563" stroke-width="0.9"/>`;
     case 'start_house':
       return `
         <circle cx="16" cy="16" r="13.5" fill="#1129c6"/>
@@ -169,6 +185,22 @@ function renderSymbolSvgBody(
         <circle cx="16" cy="12.5" r="7.5" fill="rgba(74,222,128,0.65)" stroke="#16803c" stroke-width="1.6"/>
         <circle cx="11.2" cy="15.5" r="4.6" fill="rgba(74,222,128,0.65)" stroke="#16803c" stroke-width="1.4"/>
         <circle cx="20.8" cy="15.5" r="4.6" fill="rgba(74,222,128,0.65)" stroke="#16803c" stroke-width="1.4"/>`;
+    case 'tree_2':
+      return `
+        <path d="M 14.5 29 L 15 19 L 17 19 L 17.8 29 Z" fill="#5c4033"/>
+        <path d="M 16 3.5 C 19.5 3.5 21.8 5.2 22.4 7.8 C 25.2 8.2 26.8 10.8 26.2 13.8 C 27.2 16 26.2 19 23.6 20 C 21.8 21.4 19 21 17.5 19.8 C 16 20.8 13.5 20.8 12 19.6 C 9.2 20.6 6.8 19 6.2 16.5 C 5.2 14.2 6 11.4 8 10 C 7.8 7 10 4.8 12.8 4.8 C 13.6 3.9 14.8 3.5 16 3.5 Z" fill="#16a34a" stroke="#15803d" stroke-width="0.9" stroke-linejoin="round"/>
+        <circle cx="13.5" cy="10.5" r="3.6" fill="#22c55e" fill-opacity="0.85"/>
+        <circle cx="19" cy="11.5" r="3.2" fill="#22c55e" fill-opacity="0.65"/>`;
+    case 'flower':
+      return `
+        <line x1="16" y1="12.5" x2="16" y2="28.5" stroke="#166534" stroke-width="1.8" stroke-linecap="round"/>
+        <path d="M 16 24.5 C 18.5 20.5 22.5 19 23.5 19.8 C 23.8 21.8 20.2 25.8 16 25.8 Z" fill="#22c55e" stroke="#166534" stroke-width="0.9"/>
+        <circle cx="16" cy="6.2" r="3.4" fill="#ef4444" stroke="#b91c1c" stroke-width="0.6"/>
+        <circle cx="20.2" cy="9.3" r="3.4" fill="#ef4444" stroke="#b91c1c" stroke-width="0.6"/>
+        <circle cx="18.6" cy="14.2" r="3.4" fill="#ef4444" stroke="#b91c1c" stroke-width="0.6"/>
+        <circle cx="13.4" cy="14.2" r="3.4" fill="#ef4444" stroke="#b91c1c" stroke-width="0.6"/>
+        <circle cx="11.8" cy="9.3" r="3.4" fill="#ef4444" stroke="#b91c1c" stroke-width="0.6"/>
+        <circle cx="16" cy="10.8" r="2" fill="#fde047" stroke="#ca8a04" stroke-width="0.5"/>`;
     case 'garden':
       return `
         <rect x="1.5" y="5" width="29" height="21" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="1.6" stroke-dasharray="3 2"/>
@@ -178,13 +210,94 @@ function renderSymbolSvgBody(
         <circle cx="16" cy="19.5" r="3.1" fill="#86efac" stroke="#15803d" stroke-width="1.1"/>`;
     case 'hill':
       return `
-        <path d="M 1 25 L 10.5 9.5 L 17.5 19 L 23 11.5 L 31 25 Z" fill="rgba(245,207,166,0.9)" stroke="#b45309" stroke-width="1.7" stroke-linejoin="round"/>
-        <polyline points="7.8,14.2 10.5,9.5 13.5,14" fill="none" stroke="#92400e" stroke-width="1.2" stroke-linecap="round"/>
-        <polyline points="20.5,15 23,11.5 25.8,15.5" fill="none" stroke="#92400e" stroke-width="1.2" stroke-linecap="round"/>`;
+        <path d="M 1.5 23.5 L 7.5 18 L 12 19.5 L 18.5 13.5 L 24 16.5 L 30.5 21.5 L 21.5 25 L 11 26 Z" fill="#eab36f" stroke="#7c4a1d" stroke-width="0.9" stroke-linejoin="round"/>
+        <path d="M 3 23 L 7.5 18 L 9 23.2 Z" fill="#f7d5a8"/>
+        <path d="M 11.5 24 L 18.5 13.5 L 17.5 22 Z" fill="#d99a5e"/>
+        <path d="M 7.5 18 L 12 19.5 L 10.5 24.5 L 9 23.2 Z" fill="#a86228"/>
+        <path d="M 18.5 13.5 L 24 16.5 L 22 23.5 L 17.5 22 Z" fill="#9a4e1c"/>
+        <path d="M 24 16.5 L 30.5 21.5 L 21.5 25 L 22 23.5 Z" fill="#b86b32"/>
+        <polyline points="1.5,23.5 11,26 21.5,25 30.5,21.5" fill="none" stroke="#6b3a12" stroke-width="1.1" stroke-linejoin="round"/>`;
+    case 'pond':
+      return `
+        <path d="M 2 16.5 C 2 11.5 8 9.2 15.5 9.2 C 21.5 9.2 26.5 11.2 29.8 14.2 C 31.2 15.8 30.2 18.8 26.8 20.5 C 22 22.8 12.5 23.8 6.5 21.2 C 3.2 19.8 2 18.5 2 16.5 Z" fill="#16a34a" stroke="#15803d" stroke-width="1.1"/>
+        <path d="M 5.8 16.2 C 6 13 10.5 11.5 16 11.6 C 21 11.7 25 13.2 26.5 15.5 C 27.2 16.8 25.5 18.8 22.8 19.6 C 18.5 20.9 11.8 21.2 8.2 19.4 C 6.4 18.5 5.6 17.5 5.8 16.2 Z" fill="#38bdf8" stroke="#0f766e" stroke-width="0.8"/>
+        <path d="M 8.5 15.5 C 10.5 13.8 16.5 13.6 21 14.8 C 23 15.3 23.5 16.8 21.5 17.5 C 17.5 18.8 11.5 18.5 9 17.1 C 8.2 16.7 8 15.9 8.5 15.5 Z" fill="#bae6fd" fill-opacity="0.75"/>`;
     case 'watercourse':
       return `
-        <path d="M 1 20 C 6 10 12 24 16 15 C 21 6 26 19 31 10" fill="none" stroke="#0284c7" stroke-width="3.4" stroke-linecap="round"/>
-        <path d="M 1 20 C 6 10 12 24 16 15 C 21 6 26 19 31 10" fill="none" stroke="#bae6fd" stroke-width="1.2" stroke-linecap="round" stroke-dasharray="3 3"/>`;
+        <rect x="1" y="11" width="30" height="10" fill="#f8fafc"/>
+        <rect x="1" y="14.5" width="22" height="3.2" fill="#5eead4" fill-opacity="0.85"/>
+        <rect x="23" y="15.1" width="8" height="2" fill="#99f6e4" fill-opacity="0.7"/>
+        <line x1="1" y1="11" x2="31" y2="11" stroke="#6b7280" stroke-width="0.9"/>
+        <line x1="1" y1="21" x2="31" y2="21" stroke="#6b7280" stroke-width="0.9"/>
+        <line x1="1.5" y1="13.4" x2="30.5" y2="13.4" stroke="#4b5563" stroke-width="0.9" stroke-dasharray="1.2 2.2"/>
+        <line x1="1.5" y1="18.8" x2="30.5" y2="18.8" stroke="#4b5563" stroke-width="0.9" stroke-dasharray="1.2 2.2"/>`;
+    case 'market':
+      return `
+        <rect x="2" y="9.5" width="28" height="15.5" fill="#e5d9c5" stroke="#6b5b47" stroke-width="1.1"/>
+        <rect x="1.5" y="8" width="29" height="2.5" fill="#c4b293" stroke="#6b5b47" stroke-width="0.9"/>
+        <rect x="2.5" y="10.5" width="27" height="4.2" fill="#6b5d47"/>
+        <line x1="4.5" y1="12.6" x2="10.5" y2="12.6" stroke="#d6c3a5" stroke-width="0.9"/>
+        <line x1="13" y1="12.6" x2="19" y2="12.6" stroke="#d6c3a5" stroke-width="0.9"/>
+        <line x1="21.5" y1="12.6" x2="27.5" y2="12.6" stroke="#d6c3a5" stroke-width="0.9"/>
+        <rect x="3.8" y="16.5" width="7" height="8.5" fill="#f5f0e6" stroke="#6b5b47" stroke-width="0.9"/>
+        <rect x="12.5" y="16.5" width="7" height="8.5" fill="#f5f0e6" stroke="#6b5b47" stroke-width="0.9"/>
+        <rect x="21.2" y="16.5" width="7" height="8.5" fill="#f5f0e6" stroke="#6b5b47" stroke-width="0.9"/>
+        <line x1="4.6" y1="19" x2="10" y2="19" stroke="#a89882" stroke-width="0.7" stroke-dasharray="1.4 1"/>
+        <line x1="4.6" y1="21.8" x2="10" y2="21.8" stroke="#a89882" stroke-width="0.7" stroke-dasharray="1.4 1"/>
+        <line x1="13.3" y1="19" x2="18.7" y2="19" stroke="#a89882" stroke-width="0.7" stroke-dasharray="1.4 1"/>
+        <line x1="13.3" y1="21.8" x2="18.7" y2="21.8" stroke="#a89882" stroke-width="0.7" stroke-dasharray="1.4 1"/>
+        <line x1="22" y1="19" x2="27.4" y2="19" stroke="#a89882" stroke-width="0.7" stroke-dasharray="1.4 1"/>
+        <line x1="22" y1="21.8" x2="27.4" y2="21.8" stroke="#a89882" stroke-width="0.7" stroke-dasharray="1.4 1"/>`;
+    case 'petrol_pump':
+      return `
+        <rect x="6.5" y="4.5" width="13.5" height="22.5" rx="1.2" fill="#93c5fd" stroke="#1e3a8a" stroke-width="1.1"/>
+        <rect x="8.5" y="6.5" width="9.5" height="5.2" fill="#f8fafc" stroke="#1e3a8a" stroke-width="0.9"/>
+        <line x1="7.5" y1="13.8" x2="19" y2="13.8" stroke="#2563eb" stroke-width="0.8"/>
+        <rect x="5.5" y="26.2" width="15.5" height="2.2" fill="#60a5fa" stroke="#1e3a8a" stroke-width="0.9"/>
+        <path d="M 20 10.5 C 23.2 10.5 23.5 14 24.4 20.5 L 25.2 26" fill="none" stroke="#334155" stroke-width="1.4" stroke-linecap="round"/>
+        <path d="M 23.8 25.2 L 26.2 25.2 L 26.8 28 L 24.6 28 Z" fill="#64748b" stroke="#1e293b" stroke-width="0.8" stroke-linejoin="round"/>`;
+    case 'railway':
+      return `
+        <path d="M 1.5 13 C 10 10.5 22 10.5 30.5 13" fill="none" stroke="#111827" stroke-width="1.6" stroke-linecap="round"/>
+        <path d="M 1.5 21 C 10 18.5 22 18.5 30.5 21" fill="none" stroke="#111827" stroke-width="1.6" stroke-linecap="round"/>
+        <line x1="4.2" y1="8.8" x2="5.4" y2="24.5" stroke="#111827" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="9.8" y1="7.6" x2="10.5" y2="23.2" stroke="#111827" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="15.5" y1="7.2" x2="15.8" y2="22.8" stroke="#111827" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="21.2" y1="7.5" x2="21.1" y2="23.2" stroke="#111827" stroke-width="1.4" stroke-linecap="round"/>
+        <line x1="26.8" y1="8.5" x2="26.1" y2="24.5" stroke="#111827" stroke-width="1.4" stroke-linecap="round"/>`;
+    case 'tower':
+      return `
+        <line x1="11" y1="29" x2="14.4" y2="3.5" stroke="#475569" stroke-width="1.1"/>
+        <line x1="21" y1="29" x2="17.6" y2="3.5" stroke="#475569" stroke-width="1.1"/>
+        <line x1="14.4" y1="3.5" x2="17.6" y2="3.5" stroke="#475569" stroke-width="0.9"/>
+        <line x1="13.8" y1="7.8" x2="18.2" y2="7.8" stroke="#475569" stroke-width="0.8"/>
+        <line x1="13.3" y1="12.1" x2="18.7" y2="12.1" stroke="#475569" stroke-width="0.8"/>
+        <line x1="12.7" y1="16.4" x2="19.3" y2="16.4" stroke="#475569" stroke-width="0.8"/>
+        <line x1="12.1" y1="20.8" x2="19.9" y2="20.8" stroke="#475569" stroke-width="0.8"/>
+        <line x1="11.6" y1="25" x2="20.4" y2="25" stroke="#475569" stroke-width="0.8"/>
+        <line x1="11" y1="29" x2="21" y2="29" stroke="#475569" stroke-width="1"/>
+        <line x1="14.4" y1="3.5" x2="18.2" y2="7.8" stroke="#64748b" stroke-width="0.65"/>
+        <line x1="17.6" y1="3.5" x2="13.8" y2="7.8" stroke="#64748b" stroke-width="0.65"/>
+        <line x1="13.8" y1="7.8" x2="18.7" y2="12.1" stroke="#64748b" stroke-width="0.65"/>
+        <line x1="18.2" y1="7.8" x2="13.3" y2="12.1" stroke="#64748b" stroke-width="0.65"/>
+        <line x1="13.3" y1="12.1" x2="19.3" y2="16.4" stroke="#64748b" stroke-width="0.65"/>
+        <line x1="18.7" y1="12.1" x2="12.7" y2="16.4" stroke="#64748b" stroke-width="0.65"/>
+        <line x1="12.7" y1="16.4" x2="19.9" y2="20.8" stroke="#64748b" stroke-width="0.65"/>
+        <line x1="19.3" y1="16.4" x2="12.1" y2="20.8" stroke="#64748b" stroke-width="0.65"/>
+        <line x1="12.1" y1="20.8" x2="20.4" y2="25" stroke="#64748b" stroke-width="0.65"/>
+        <line x1="19.9" y1="20.8" x2="11.6" y2="25" stroke="#64748b" stroke-width="0.65"/>
+        <line x1="11.6" y1="25" x2="21" y2="29" stroke="#64748b" stroke-width="0.65"/>
+        <line x1="20.4" y1="25" x2="11" y2="29" stroke="#64748b" stroke-width="0.65"/>`;
+    case 'hotel':
+      return `
+        <rect x="3" y="3" width="26" height="26" rx="4" fill="#1e40af"/>
+        <path d="M 9.2 11 L 20.4 11 L 20.4 17.5 C 20.4 20.2 18.2 21.8 14.8 21.8 C 11.4 21.8 9.2 20.2 9.2 17.5 Z" fill="#ffffff"/>
+        <path d="M 20.2 12.6 L 22.8 12.6 C 24 12.6 24.4 13.4 24.4 14.8 C 24.4 16.2 24 17.1 22.8 17.1 L 20.2 17.1" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect x="6.8" y="22.8" width="18.4" height="2.2" rx="1.1" fill="#ffffff"/>`;
+    case 'transit_point':
+      return `
+        <circle cx="16" cy="16" r="12.5" fill="#ffffff" stroke="#2dd4bf" stroke-width="2.4"/>
+        <text x="16" y="21.8" text-anchor="middle" fill="#1d4ed8" font-size="16" font-weight="700" font-family="DM Sans, sans-serif">T</text>`;
     case 'canal':
       return `
         <path d="M 1 19 C 7 11 13 23 18 16 C 23 9 27 17 31 12" fill="none" stroke="#1d4ed8" stroke-width="7.8" stroke-linecap="round"/>
@@ -263,8 +376,10 @@ function renderObjectSvg(obj: MapObject, markerDefs: Map<string, string>): strin
     let numY = half + h.numberFontSize;
     let anchor = 'middle';
     if (h.numberPosition === 'top') numY = -half - 4;
-    else if (h.numberPosition === 'inside') numY = h.numberFontSize * 0.45;
-    else if (h.numberPosition === 'right') {
+    else if (h.numberPosition === 'inside') {
+      const bodyCenterY = h.size * ((20.75 - 16) / 32);
+      numY = bodyCenterY + h.numberFontSize * 0.35;
+    } else if (h.numberPosition === 'right') {
       numX = half + 4;
       numY = h.numberFontSize * 0.35;
       anchor = 'start';
@@ -416,21 +531,26 @@ function renderTemplateSvg(page: MapPage): string {
       ${legendMarkup}
     </g>
     <g transform="translate(${headerPos.x},${headerPos.y})">
-      <text x="4" y="25" font-family="DM Sans, sans-serif" font-size="15" font-weight="700" fill="#111827">Village</text>
-      <text x="64" y="25" font-family="DM Sans, Noto Nastaliq Urdu, sans-serif" font-size="15" font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">${escXml(page.fields.villageName)}</text>
-      <g transform="translate(308,0)">
-        <text x="0" y="25" font-family="DM Sans, sans-serif" font-size="14" font-weight="700" fill="#111827">1st House</text>
-        <g transform="translate(88,20) scale(${28 / 32}) translate(-16,-16)">${renderSymbolSvgBody('start_house')}</g>
-        <path d="M 106 7 L 282 7 L 302 20 L 282 33 L 106 33 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
-        <text x="112" y="24" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="12.5" font-weight="700" fill="#1129c6">${escXml(page.fields.firstHouseLabel)}</text>
+      <text x="4" y="25" font-family="DM Sans, sans-serif" font-size="13.5" font-weight="700" fill="#111827">Village</text>
+      <text x="56" y="25" font-family="DM Sans, Noto Nastaliq Urdu, sans-serif" font-size="13.5" font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">${escXml(page.fields.villageName)}</text>
+      <g transform="translate(222,0)">
+        <text x="0" y="25" font-family="DM Sans, sans-serif" font-size="13" font-weight="700" fill="#111827">1st House</text>
+        <g transform="translate(80,20) scale(${24 / 32}) translate(-16,-16)">${renderSymbolSvgBody('start_house')}</g>
+        <path d="M 96 7 L 218 7 L 232 20 L 218 33 L 96 33 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+        <text x="101" y="24" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="12" font-weight="700" fill="#1129c6">${escXml(page.fields.firstHouseLabel)}</text>
       </g>
-      <g transform="translate(626,0)">
-        <text x="0" y="25" font-family="DM Sans, sans-serif" font-size="13.5" font-weight="700" fill="#111827">End House/CVS</text>
-        <circle cx="122" cy="20" r="13" fill="#ffffff" stroke="${TEMPLATE_COLORS.endRed}" stroke-width="3"/>
-        <text x="122" y="25" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="15" font-weight="700" fill="#111827">U</text>
-        <rect x="140" y="7" width="130" height="26" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
-        <text x="145" y="24" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="12" font-weight="700" fill="#dc1e1e">${escXml(page.fields.endHouseLabel)}</text>
-        <g transform="translate(290,20) scale(${30 / 32}) translate(-16,-16)">${renderSymbolSvgBody('cvs')}</g>
+      <g transform="translate(464,0)">
+        <text x="0" y="25" font-family="DM Sans, sans-serif" font-size="13" font-weight="700" fill="#111827">End House</text>
+        <circle cx="86" cy="20" r="12" fill="#ffffff" stroke="${TEMPLATE_COLORS.endRed}" stroke-width="2.6"/>
+        <text x="86" y="24.5" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="13.5" font-weight="700" fill="#111827">U</text>
+        <rect x="102" y="7" width="128" height="26" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+        <text x="107" y="24" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="12" font-weight="700" fill="#dc1e1e">${escXml(page.fields.endHouseLabel)}</text>
+      </g>
+      <g transform="translate(704,0)">
+        <text x="0" y="25" font-family="DM Sans, sans-serif" font-size="13" font-weight="700" fill="#111827">CVS</text>
+        <g transform="translate(48,20) scale(${26 / 32}) translate(-16,-16)">${renderSymbolSvgBody('cvs')}</g>
+        <rect x="65" y="7" width="159" height="26" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+        <text x="70" y="24" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="12" font-weight="700" fill="${TEMPLATE_COLORS.cvsPurple}">${escXml(page.fields.cvsLabel || '')}</text>
       </g>
       ${(() => {
         const dir = page.fields.direction || 'N';

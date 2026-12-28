@@ -26,9 +26,6 @@ export const SymbolSvg: React.FC<{ kind: SymbolKind; size?: number }> = ({
             stroke="#b87344"
             strokeWidth="1.8"
           />
-          <rect x="13" y="19" width="6" height="8" fill="#fff8f1" stroke="#b87344" strokeWidth="1.5" />
-          <rect x="20" y="17" width="3" height="3" fill="#fff8f1" stroke="#b87344" strokeWidth="1.2" />
-          <rect x="9" y="17" width="3" height="3" fill="#fff8f1" stroke="#b87344" strokeWidth="1.2" />
         </svg>
       );
 
@@ -241,36 +238,51 @@ export const SymbolSvg: React.FC<{ kind: SymbolKind; size?: number }> = ({
     case 'madarsa':
       return (
         <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-          <path d="M5 16L16 8L27 16" stroke="#166534" strokeWidth="2" strokeLinejoin="round" />
-          <path d="M12.5 11.5C12.5 8.5 14 7 16 6C18 7 19.5 8.5 19.5 11.5" fill="#166534" />
-          <rect x="7" y="15" width="18" height="12" fill="#f0fdf4" stroke="#166534" strokeWidth="1.8" />
-          <text
-            x="16"
-            y="24.5"
-            textAnchor="middle"
-            fill="#166534"
-            fontSize="10.5"
-            fontWeight="700"
-            fontFamily="DM Sans, sans-serif"
-          >
-            M
-          </text>
-          <line x1="16" y1="3" x2="16" y2="6" stroke="#166534" strokeWidth="1.5" />
+          <rect x="4.5" y="9.5" width="3.2" height="18.5" fill="#b8bcc2" stroke="#4b5563" strokeWidth="0.9" />
+          <rect x="4" y="12" width="4.2" height="1.4" fill="#6b7280" />
+          <rect x="4" y="16.5" width="4.2" height="1.4" fill="#6b7280" />
+          <path d="M4.5 9.5L6.1 4.5L7.7 9.5Z" fill="#6b7280" stroke="#4b5563" strokeWidth="0.7" />
+          <line x1="6.1" y1="2.5" x2="6.1" y2="4.8" stroke="#374151" strokeWidth="1" />
+          <path d="M12.2 17C12.2 12 14.5 9.2 17.5 8.5C20.5 9.2 22.8 12 22.8 17Z" fill="#b8bcc2" stroke="#4b5563" strokeWidth="1" />
+          <line x1="17.5" y1="5.8" x2="17.5" y2="8.8" stroke="#374151" strokeWidth="1" />
+          <rect x="17.5" y="6" width="2.4" height="1.6" fill="#4b5563" />
+          <rect x="4" y="17" width="25" height="11" fill="#d1d5db" stroke="#4b5563" strokeWidth="1.1" />
+          <rect x="5.5" y="18.6" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" strokeWidth="0.5" />
+          <rect x="8.2" y="18.6" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" strokeWidth="0.5" />
+          <rect x="5.5" y="21.5" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" strokeWidth="0.5" />
+          <rect x="8.2" y="21.5" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" strokeWidth="0.5" />
+          <rect x="5.5" y="24.4" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" strokeWidth="0.5" />
+          <rect x="8.2" y="24.4" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" strokeWidth="0.5" />
+          <rect x="23.8" y="18.6" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" strokeWidth="0.5" />
+          <rect x="26.2" y="18.6" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" strokeWidth="0.5" />
+          <rect x="23.8" y="21.5" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" strokeWidth="0.5" />
+          <rect x="26.2" y="21.5" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" strokeWidth="0.5" />
+          <rect x="23.8" y="24.4" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" strokeWidth="0.5" />
+          <rect x="26.2" y="24.4" width="1.8" height="1.8" fill="#f8fafc" stroke="#6b7280" strokeWidth="0.5" />
+          <rect x="11.5" y="17" width="11" height="11" fill="#b8bcc2" stroke="#4b5563" strokeWidth="0.9" />
+          <path d="M13.5 28V22.8A3.5 3.5 0 0 1 20.5 22.8V28Z" fill="#8f959e" stroke="#4b5563" strokeWidth="0.8" />
         </svg>
       );
 
     case 'health_facility':
       return (
         <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-          <rect x="5" y="10" width="22" height="17" rx="2" fill="#fef2f2" stroke="#1e3a8a" strokeWidth="1.8" />
-          <rect x="10" y="5" width="12" height="6" rx="1" fill="#1e3a8a" />
-          <path d="M16 14v8M12 18h8" stroke="#dc2626" strokeWidth="3" strokeLinecap="round" />
+          <path
+            d="M16 1.5L18.8 5.2H17.3V9L21.8 6.8L22.5 5.2L26.8 6.5L24.4 10.2L23.6 9.1L20.6 12L24.6 13.8L26 12.8L27.6 17L23.1 17.6L23.4 16.3L19.8 15.6L20.8 19.4L22.1 19.9L19.4 23.4L16.8 19.8L16 20L15.2 19.8L12.6 23.4L9.9 19.9L11.2 19.4L12.2 15.6L8.6 16.3L8.9 17.6L4.4 17L6 12.8L7.4 13.8L11.4 12L8.4 9.1L7.6 10.2L5.2 6.5L9.5 5.2L10.2 6.8L14.7 9V5.2H13.2L16 1.5Z"
+            fill="#ffffff"
+            stroke="#cbd5e1"
+            strokeWidth="0.9"
+            strokeLinejoin="round"
+          />
+          <circle cx="16" cy="13.5" r="6.4" fill="#e5e7eb" stroke="#9ca3af" strokeWidth="0.7" />
+          <path d="M17.6 9.4A4.4 4.4 0 1 0 17.6 17.6A3.4 3.4 0 1 1 17.6 9.4Z" fill="#dc2626" />
+          <path d="M17.6 11.6L18.1 12.9H19.5L18.4 13.7L18.8 15L17.6 14.2L16.4 15L16.8 13.7L15.7 12.9H17.1Z" fill="#dc2626" />
           <text
             x="16"
-            y="9.7"
+            y="29.8"
             textAnchor="middle"
-            fill="#ffffff"
-            fontSize="4.8"
+            fill="#1d4ed8"
+            fontSize="7.8"
             fontWeight="700"
             fontFamily="DM Sans, sans-serif"
           >
@@ -282,14 +294,13 @@ export const SymbolSvg: React.FC<{ kind: SymbolKind; size?: number }> = ({
     case 'brick_kiln':
       return (
         <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-          {/* Smoke puffs */}
-          <circle cx="19" cy="4.5" r="2" fill="#94a3b8" fillOpacity="0.65" />
-          <circle cx="22.5" cy="3" r="1.5" fill="#94a3b8" fillOpacity="0.5" />
-          {/* Tapered chimney */}
-          <path d="M13.5 18L14.8 6.5H17.2L18.5 18H13.5Z" fill="#9a3412" stroke="#7c2d12" strokeWidth="1.2" />
-          {/* Oval brick kiln base */}
-          <ellipse cx="16" cy="23" rx="12" ry="5.5" fill="#fde68a" stroke="#9a3412" strokeWidth="1.8" />
-          <path d="M7 22.5H25M10 25.5H22" stroke="#b45309" strokeWidth="1.1" />
+          <path d="M13.2 6.2C13.5 3.8 16.5 3.5 19.5 3C22 2.6 24.5 2 26.5 2.4C24 3.8 21 4.8 18 5.4C16 5.8 14.8 6.4 14 7Z" fill="#6b7280" fillOpacity="0.65" />
+          <path d="M11.6 22.8L12.4 7H14.4L15.2 22.8Z" fill="#9ca3af" stroke="#4b5563" strokeWidth="1" strokeLinejoin="round" />
+          <rect x="12" y="6.6" width="2.8" height="1.2" fill="#6b7280" stroke="#4b5563" strokeWidth="0.6" />
+          <rect x="10.2" y="22.8" width="6.4" height="6" fill="#e5e7eb" stroke="#4b5563" strokeWidth="1.1" />
+          <line x1="11.8" y1="23.2" x2="11.8" y2="28.4" stroke="#4b5563" strokeWidth="0.9" />
+          <line x1="13.4" y1="23.2" x2="13.4" y2="28.4" stroke="#4b5563" strokeWidth="0.9" />
+          <line x1="15" y1="23.2" x2="15" y2="28.4" stroke="#4b5563" strokeWidth="0.9" />
         </svg>
       );
 
@@ -316,38 +327,161 @@ export const SymbolSvg: React.FC<{ kind: SymbolKind; size?: number }> = ({
 
     case 'hill':
       return (
-        <svg width={size} height={size} viewBox="0 0 36 28" fill="none">
-          <path
-            d="M2 23L11.5 9L19 18L24.5 11.5L34 23H2Z"
-            fill="#f5cfa6"
-            fillOpacity="0.85"
-            stroke="#b45309"
-            strokeWidth="1.6"
-            strokeLinejoin="round"
-          />
-          <path d="M8.5 13.5L11.5 9L14.5 13" stroke="#92400e" strokeWidth="1.2" strokeLinecap="round" />
-          <path d="M22.2 14.5L24.5 11.5L27.5 15" stroke="#92400e" strokeWidth="1.2" strokeLinecap="round" />
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+          <path d="M1.5 23.5L7.5 18L12 19.5L18.5 13.5L24 16.5L30.5 21.5L21.5 25L11 26Z" fill="#eab36f" stroke="#7c4a1d" strokeWidth="0.9" strokeLinejoin="round" />
+          <path d="M3 23L7.5 18L9 23.2Z" fill="#f7d5a8" />
+          <path d="M11.5 24L18.5 13.5L17.5 22Z" fill="#d99a5e" />
+          <path d="M7.5 18L12 19.5L10.5 24.5L9 23.2Z" fill="#a86228" />
+          <path d="M18.5 13.5L24 16.5L22 23.5L17.5 22Z" fill="#9a4e1c" />
+          <path d="M24 16.5L30.5 21.5L21.5 25L22 23.5Z" fill="#b86b32" />
+          <polyline points="1.5,23.5 11,26 21.5,25 30.5,21.5" stroke="#6b3a12" strokeWidth="1.1" strokeLinejoin="round" fill="none" />
         </svg>
       );
 
     case 'watercourse':
       return (
-        <svg width={size} height={size} viewBox="0 0 36 24" fill="none">
-          <path
-            d="M2 16C7 8 13 20 18 12C23 4 29 16 34 8"
-            stroke="#0284c7"
-            strokeWidth="3.2"
-            strokeLinecap="round"
-            fill="none"
-          />
-          <path
-            d="M2 16C7 8 13 20 18 12C23 4 29 16 34 8"
-            stroke="#bae6fd"
-            strokeWidth="1.2"
-            strokeLinecap="round"
-            strokeDasharray="3 3"
-            fill="none"
-          />
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+          <rect x="1" y="11" width="30" height="10" fill="#f8fafc" />
+          <rect x="1" y="14.5" width="22" height="3.2" fill="#5eead4" fillOpacity="0.85" />
+          <rect x="23" y="15.1" width="8" height="2" fill="#99f6e4" fillOpacity="0.7" />
+          <line x1="1" y1="11" x2="31" y2="11" stroke="#6b7280" strokeWidth="0.9" />
+          <line x1="1" y1="21" x2="31" y2="21" stroke="#6b7280" strokeWidth="0.9" />
+          <line x1="1.5" y1="13.4" x2="30.5" y2="13.4" stroke="#4b5563" strokeWidth="0.9" strokeDasharray="1.2 2.2" />
+          <line x1="1.5" y1="18.8" x2="30.5" y2="18.8" stroke="#4b5563" strokeWidth="0.9" strokeDasharray="1.2 2.2" />
+        </svg>
+      );
+
+    case 'pond':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+          <path d="M2 16.5C2 11.5 8 9.2 15.5 9.2C21.5 9.2 26.5 11.2 29.8 14.2C31.2 15.8 30.2 18.8 26.8 20.5C22 22.8 12.5 23.8 6.5 21.2C3.2 19.8 2 18.5 2 16.5Z" fill="#16a34a" stroke="#15803d" strokeWidth="1.1" />
+          <path d="M5.8 16.2C6 13 10.5 11.5 16 11.6C21 11.7 25 13.2 26.5 15.5C27.2 16.8 25.5 18.8 22.8 19.6C18.5 20.9 11.8 21.2 8.2 19.4C6.4 18.5 5.6 17.5 5.8 16.2Z" fill="#38bdf8" stroke="#0f766e" strokeWidth="0.8" />
+          <path d="M8.5 15.5C10.5 13.8 16.5 13.6 21 14.8C23 15.3 23.5 16.8 21.5 17.5C17.5 18.8 11.5 18.5 9 17.1C8.2 16.7 8 15.9 8.5 15.5Z" fill="#bae6fd" fillOpacity="0.75" />
+        </svg>
+      );
+
+    case 'market':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+          <rect x="2" y="9.5" width="28" height="15.5" fill="#e5d9c5" stroke="#6b5b47" strokeWidth="1.1" />
+          <rect x="1.5" y="8" width="29" height="2.5" fill="#c4b293" stroke="#6b5b47" strokeWidth="0.9" />
+          <rect x="2.5" y="10.5" width="27" height="4.2" fill="#6b5d47" />
+          <line x1="4.5" y1="12.6" x2="10.5" y2="12.6" stroke="#d6c3a5" strokeWidth="0.9" />
+          <line x1="13" y1="12.6" x2="19" y2="12.6" stroke="#d6c3a5" strokeWidth="0.9" />
+          <line x1="21.5" y1="12.6" x2="27.5" y2="12.6" stroke="#d6c3a5" strokeWidth="0.9" />
+          <rect x="3.8" y="16.5" width="7" height="8.5" fill="#f5f0e6" stroke="#6b5b47" strokeWidth="0.9" />
+          <rect x="12.5" y="16.5" width="7" height="8.5" fill="#f5f0e6" stroke="#6b5b47" strokeWidth="0.9" />
+          <rect x="21.2" y="16.5" width="7" height="8.5" fill="#f5f0e6" stroke="#6b5b47" strokeWidth="0.9" />
+          <line x1="4.6" y1="19" x2="10" y2="19" stroke="#a89882" strokeWidth="0.7" strokeDasharray="1.4 1" />
+          <line x1="4.6" y1="21.8" x2="10" y2="21.8" stroke="#a89882" strokeWidth="0.7" strokeDasharray="1.4 1" />
+          <line x1="13.3" y1="19" x2="18.7" y2="19" stroke="#a89882" strokeWidth="0.7" strokeDasharray="1.4 1" />
+          <line x1="13.3" y1="21.8" x2="18.7" y2="21.8" stroke="#a89882" strokeWidth="0.7" strokeDasharray="1.4 1" />
+          <line x1="22" y1="19" x2="27.4" y2="19" stroke="#a89882" strokeWidth="0.7" strokeDasharray="1.4 1" />
+          <line x1="22" y1="21.8" x2="27.4" y2="21.8" stroke="#a89882" strokeWidth="0.7" strokeDasharray="1.4 1" />
+        </svg>
+      );
+
+    case 'petrol_pump':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+          <rect x="6.5" y="4.5" width="13.5" height="22.5" rx="1.2" fill="#93c5fd" stroke="#1e3a8a" strokeWidth="1.1" />
+          <rect x="8.5" y="6.5" width="9.5" height="5.2" fill="#f8fafc" stroke="#1e3a8a" strokeWidth="0.9" />
+          <line x1="7.5" y1="13.8" x2="19" y2="13.8" stroke="#2563eb" strokeWidth="0.8" />
+          <rect x="5.5" y="26.2" width="15.5" height="2.2" fill="#60a5fa" stroke="#1e3a8a" strokeWidth="0.9" />
+          <path d="M20 10.5C23.2 10.5 23.5 14 24.4 20.5L25.2 26" stroke="#334155" strokeWidth="1.4" strokeLinecap="round" fill="none" />
+          <path d="M23.8 25.2H26.2L26.8 28H24.6Z" fill="#64748b" stroke="#1e293b" strokeWidth="0.8" strokeLinejoin="round" />
+        </svg>
+      );
+
+    case 'tree_2':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+          <path d="M14.5 29L15 19H17L17.8 29Z" fill="#5c4033" />
+          <path d="M16 3.5C19.5 3.5 21.8 5.2 22.4 7.8C25.2 8.2 26.8 10.8 26.2 13.8C27.2 16 26.2 19 23.6 20C21.8 21.4 19 21 17.5 19.8C16 20.8 13.5 20.8 12 19.6C9.2 20.6 6.8 19 6.2 16.5C5.2 14.2 6 11.4 8 10C7.8 7 10 4.8 12.8 4.8C13.6 3.9 14.8 3.5 16 3.5Z" fill="#16a34a" stroke="#15803d" strokeWidth="0.9" strokeLinejoin="round" />
+          <circle cx="13.5" cy="10.5" r="3.6" fill="#22c55e" fillOpacity="0.85" />
+          <circle cx="19" cy="11.5" r="3.2" fill="#22c55e" fillOpacity="0.65" />
+        </svg>
+      );
+
+    case 'flower':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+          <line x1="16" y1="12.5" x2="16" y2="28.5" stroke="#166534" strokeWidth="1.8" strokeLinecap="round" />
+          <path d="M16 24.5C18.5 20.5 22.5 19 23.5 19.8C23.8 21.8 20.2 25.8 16 25.8Z" fill="#22c55e" stroke="#166534" strokeWidth="0.9" />
+          <circle cx="16" cy="6.2" r="3.4" fill="#ef4444" stroke="#b91c1c" strokeWidth="0.6" />
+          <circle cx="20.2" cy="9.3" r="3.4" fill="#ef4444" stroke="#b91c1c" strokeWidth="0.6" />
+          <circle cx="18.6" cy="14.2" r="3.4" fill="#ef4444" stroke="#b91c1c" strokeWidth="0.6" />
+          <circle cx="13.4" cy="14.2" r="3.4" fill="#ef4444" stroke="#b91c1c" strokeWidth="0.6" />
+          <circle cx="11.8" cy="9.3" r="3.4" fill="#ef4444" stroke="#b91c1c" strokeWidth="0.6" />
+          <circle cx="16" cy="10.8" r="2" fill="#fde047" stroke="#ca8a04" strokeWidth="0.5" />
+        </svg>
+      );
+
+    case 'railway':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+          <path d="M1.5 13C10 10.5 22 10.5 30.5 13" stroke="#111827" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+          <path d="M1.5 21C10 18.5 22 18.5 30.5 21" stroke="#111827" strokeWidth="1.6" strokeLinecap="round" fill="none" />
+          <line x1="4.2" y1="8.8" x2="5.4" y2="24.5" stroke="#111827" strokeWidth="1.4" strokeLinecap="round" />
+          <line x1="9.8" y1="7.6" x2="10.5" y2="23.2" stroke="#111827" strokeWidth="1.4" strokeLinecap="round" />
+          <line x1="15.5" y1="7.2" x2="15.8" y2="22.8" stroke="#111827" strokeWidth="1.4" strokeLinecap="round" />
+          <line x1="21.2" y1="7.5" x2="21.1" y2="23.2" stroke="#111827" strokeWidth="1.4" strokeLinecap="round" />
+          <line x1="26.8" y1="8.5" x2="26.1" y2="24.5" stroke="#111827" strokeWidth="1.4" strokeLinecap="round" />
+        </svg>
+      );
+
+    case 'tower':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+          <line x1="11" y1="29" x2="14.4" y2="3.5" stroke="#475569" strokeWidth="1.1" />
+          <line x1="21" y1="29" x2="17.6" y2="3.5" stroke="#475569" strokeWidth="1.1" />
+          <line x1="14.4" y1="3.5" x2="17.6" y2="3.5" stroke="#475569" strokeWidth="0.9" />
+          <line x1="13.8" y1="7.8" x2="18.2" y2="7.8" stroke="#475569" strokeWidth="0.8" />
+          <line x1="13.3" y1="12.1" x2="18.7" y2="12.1" stroke="#475569" strokeWidth="0.8" />
+          <line x1="12.7" y1="16.4" x2="19.3" y2="16.4" stroke="#475569" strokeWidth="0.8" />
+          <line x1="12.1" y1="20.8" x2="19.9" y2="20.8" stroke="#475569" strokeWidth="0.8" />
+          <line x1="11.6" y1="25" x2="20.4" y2="25" stroke="#475569" strokeWidth="0.8" />
+          <line x1="11" y1="29" x2="21" y2="29" stroke="#475569" strokeWidth="1" />
+          <line x1="14.4" y1="3.5" x2="18.2" y2="7.8" stroke="#64748b" strokeWidth="0.65" />
+          <line x1="17.6" y1="3.5" x2="13.8" y2="7.8" stroke="#64748b" strokeWidth="0.65" />
+          <line x1="13.8" y1="7.8" x2="18.7" y2="12.1" stroke="#64748b" strokeWidth="0.65" />
+          <line x1="18.2" y1="7.8" x2="13.3" y2="12.1" stroke="#64748b" strokeWidth="0.65" />
+          <line x1="13.3" y1="12.1" x2="19.3" y2="16.4" stroke="#64748b" strokeWidth="0.65" />
+          <line x1="18.7" y1="12.1" x2="12.7" y2="16.4" stroke="#64748b" strokeWidth="0.65" />
+          <line x1="12.7" y1="16.4" x2="19.9" y2="20.8" stroke="#64748b" strokeWidth="0.65" />
+          <line x1="19.3" y1="16.4" x2="12.1" y2="20.8" stroke="#64748b" strokeWidth="0.65" />
+          <line x1="12.1" y1="20.8" x2="20.4" y2="25" stroke="#64748b" strokeWidth="0.65" />
+          <line x1="19.9" y1="20.8" x2="11.6" y2="25" stroke="#64748b" strokeWidth="0.65" />
+          <line x1="11.6" y1="25" x2="21" y2="29" stroke="#64748b" strokeWidth="0.65" />
+          <line x1="20.4" y1="25" x2="11" y2="29" stroke="#64748b" strokeWidth="0.65" />
+        </svg>
+      );
+
+    case 'hotel':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+          <rect x="3" y="3" width="26" height="26" rx="4" fill="#1e40af" />
+          <path d="M9.2 11H20.4V17.5C20.4 20.2 18.2 21.8 14.8 21.8C11.4 21.8 9.2 20.2 9.2 17.5Z" fill="#ffffff" />
+          <path d="M20.2 12.6H22.8C24 12.6 24.4 13.4 24.4 14.8C24.4 16.2 24 17.1 22.8 17.1H20.2" stroke="#ffffff" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <rect x="6.8" y="22.8" width="18.4" height="2.2" rx="1.1" fill="#ffffff" />
+        </svg>
+      );
+
+    case 'transit_point':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+          <circle cx="16" cy="16" r="12.5" fill="#ffffff" stroke="#2dd4bf" strokeWidth="2.4" />
+          <text
+            x="16"
+            y="21.8"
+            textAnchor="middle"
+            fill="#1d4ed8"
+            fontSize="16"
+            fontWeight="700"
+            fontFamily="DM Sans, sans-serif"
+          >
+            T
+          </text>
         </svg>
       );
 

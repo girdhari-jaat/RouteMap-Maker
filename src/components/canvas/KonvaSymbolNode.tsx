@@ -37,33 +37,6 @@ export const KonvaSymbolGraphic: React.FC<KonvaSymbolGraphicProps> = React.memo(
               lineCap="round"
               lineJoin="round"
             />
-            <Rect
-              x={13}
-              y={19.5}
-              width={6}
-              height={8}
-              fill={fillColor || '#fff8f1'}
-              stroke={strokeColor || '#b87344'}
-              strokeWidth={1.4}
-            />
-            <Rect
-              x={8.2}
-              y={17}
-              width={3.2}
-              height={3.2}
-              fill="#fff"
-              stroke={strokeColor || '#b87344'}
-              strokeWidth={1.1}
-            />
-            <Rect
-              x={20.6}
-              y={17}
-              width={3.2}
-              height={3.2}
-              fill="#fff"
-              stroke={strokeColor || '#b87344'}
-              strokeWidth={1.1}
-            />
           </>
         )}
 
@@ -288,101 +261,107 @@ export const KonvaSymbolGraphic: React.FC<KonvaSymbolGraphicProps> = React.memo(
 
         {kind === 'madarsa' && (
           <Group>
+            {/* Left tall minaret */}
+            <Rect x={4.5} y={9.5} width={3.2} height={18.5} fill="#b8bcc2" stroke="#4b5563" strokeWidth={0.9} />
+            <Rect x={4} y={12} width={4.2} height={1.4} fill="#6b7280" />
+            <Rect x={4} y={16.5} width={4.2} height={1.4} fill="#6b7280" />
+            <Path data="M 4.5 9.5 L 6.1 4.5 L 7.7 9.5 Z" fill="#6b7280" stroke="#4b5563" strokeWidth={0.7} />
+            <Line points={[6.1, 2.5, 6.1, 4.8]} stroke="#374151" strokeWidth={1} />
+            {/* Central raised dome & flag */}
             <Path
-              data="M 12.2 11.5 C 12.2 8.2 14 6.5 16 5.5 C 18 6.5 19.8 8.2 19.8 11.5 Z"
-              fill="#166534"
+              data="M 12.2 17 C 12.2 12 14.5 9.2 17.5 8.5 C 20.5 9.2 22.8 12 22.8 17 Z"
+              fill="#b8bcc2"
+              stroke="#4b5563"
+              strokeWidth={1}
             />
-            <Line points={[16, 2.5, 16, 5.8]} stroke="#166534" strokeWidth={1.6} />
-            <Rect
-              x={6.5}
-              y={15}
-              width={19}
-              height={12.5}
-              fill="#f0fdf4"
-              stroke="#166534"
-              strokeWidth={1.8}
-            />
-            <Line
-              points={[4, 16, 16, 7.5, 28, 16]}
-              stroke="#166534"
-              strokeWidth={2}
-              lineJoin="round"
-            />
-            <Text
-              x={6.5}
-              y={15.5}
-              width={19}
-              height={12}
-              text="M"
-              fontSize={10.5}
-              fontStyle="bold"
-              fontFamily="DM Sans, sans-serif"
-              fill="#166534"
-              align="center"
-              verticalAlign="middle"
+            <Line points={[17.5, 5.8, 17.5, 8.8]} stroke="#374151" strokeWidth={1} />
+            <Rect x={17.5} y={6} width={2.4} height={1.6} fill="#4b5563" />
+            {/* Main building facade */}
+            <Rect x={4} y={17} width={25} height={11} fill="#d1d5db" stroke="#4b5563" strokeWidth={1.1} />
+            {/* Left wing windows (2x3) */}
+            <Rect x={5.5} y={18.6} width={1.8} height={1.8} fill="#f8fafc" stroke="#6b7280" strokeWidth={0.5} />
+            <Rect x={8.2} y={18.6} width={1.8} height={1.8} fill="#f8fafc" stroke="#6b7280" strokeWidth={0.5} />
+            <Rect x={5.5} y={21.5} width={1.8} height={1.8} fill="#f8fafc" stroke="#6b7280" strokeWidth={0.5} />
+            <Rect x={8.2} y={21.5} width={1.8} height={1.8} fill="#f8fafc" stroke="#6b7280" strokeWidth={0.5} />
+            <Rect x={5.5} y={24.4} width={1.8} height={1.8} fill="#f8fafc" stroke="#6b7280" strokeWidth={0.5} />
+            <Rect x={8.2} y={24.4} width={1.8} height={1.8} fill="#f8fafc" stroke="#6b7280" strokeWidth={0.5} />
+            {/* Right wing windows (2x3) */}
+            <Rect x={23.8} y={18.6} width={1.8} height={1.8} fill="#f8fafc" stroke="#6b7280" strokeWidth={0.5} />
+            <Rect x={26.2} y={18.6} width={1.8} height={1.8} fill="#f8fafc" stroke="#6b7280" strokeWidth={0.5} />
+            <Rect x={23.8} y={21.5} width={1.8} height={1.8} fill="#f8fafc" stroke="#6b7280" strokeWidth={0.5} />
+            <Rect x={26.2} y={21.5} width={1.8} height={1.8} fill="#f8fafc" stroke="#6b7280" strokeWidth={0.5} />
+            <Rect x={23.8} y={24.4} width={1.8} height={1.8} fill="#f8fafc" stroke="#6b7280" strokeWidth={0.5} />
+            <Rect x={26.2} y={24.4} width={1.8} height={1.8} fill="#f8fafc" stroke="#6b7280" strokeWidth={0.5} />
+            {/* Central arched portal */}
+            <Rect x={11.5} y={17} width={11} height={11} fill="#b8bcc2" stroke="#4b5563" strokeWidth={0.9} />
+            <Path
+              data="M 13.5 28 L 13.5 22.8 A 3.5 3.5 0 0 1 20.5 22.8 L 20.5 28 Z"
+              fill="#8f959e"
+              stroke="#4b5563"
+              strokeWidth={0.8}
             />
           </Group>
         )}
 
         {kind === 'health_facility' && (
           <Group>
-            <Rect
-              x={4.5}
-              y={10}
-              width={23}
-              height={17.5}
-              cornerRadius={2}
-              fill="#fef2f2"
-              stroke="#1e3a8a"
-              strokeWidth={1.8}
+            {/* 5-way radiating white compass arrows */}
+            <Path
+              data="M 16 1.5 L 18.8 5.2 L 17.3 5.2 L 17.3 9 L 21.8 6.8 L 22.5 5.2 L 26.8 6.5 L 24.4 10.2 L 23.6 9.1 L 20.6 12 L 24.6 13.8 L 26 12.8 L 27.6 17 L 23.1 17.6 L 23.4 16.3 L 19.8 15.6 L 20.8 19.4 L 22.1 19.9 L 19.4 23.4 L 16.8 19.8 L 16 20 L 15.2 19.8 L 12.6 23.4 L 9.9 19.9 L 11.2 19.4 L 12.2 15.6 L 8.6 16.3 L 8.9 17.6 L 4.4 17 L 6 12.8 L 7.4 13.8 L 11.4 12 L 8.4 9.1 L 7.6 10.2 L 5.2 6.5 L 9.5 5.2 L 10.2 6.8 L 14.7 9 L 14.7 5.2 L 13.2 5.2 Z"
+              fill="#ffffff"
+              stroke="#cbd5e1"
+              strokeWidth={0.9}
+              lineJoin="round"
             />
-            <Rect
-              x={9.5}
-              y={4.5}
-              width={13}
-              height={6}
-              cornerRadius={1}
-              fill="#1e3a8a"
+            {/* Inner light grey ring */}
+            <Circle x={16} y={13.5} radius={6.4} fill="#e5e7eb" stroke="#9ca3af" strokeWidth={0.7} />
+            {/* Bold red crescent */}
+            <Path
+              data="M 17.6 9.4 A 4.4 4.4 0 1 0 17.6 17.6 A 3.4 3.4 0 1 1 17.6 9.4 Z"
+              fill="#dc2626"
             />
+            {/* Red star */}
+            <Path
+              data="M 17.6 11.6 L 18.1 12.9 L 19.5 12.9 L 18.4 13.7 L 18.8 15 L 17.6 14.2 L 16.4 15 L 16.8 13.7 L 15.7 12.9 L 17.1 12.9 Z"
+              fill="#dc2626"
+            />
+            {/* Blue TSC label */}
             <Text
-              x={9.5}
-              y={4.5}
-              width={13}
-              height={6}
+              x={1}
+              y={23.2}
+              width={30}
+              height={8}
               text="TSC"
-              fontSize={4.8}
+              fontSize={7.8}
               fontStyle="bold"
               fontFamily="DM Sans, sans-serif"
-              fill="#ffffff"
+              fill="#1d4ed8"
               align="center"
-              verticalAlign="middle"
             />
-            <Line points={[16, 14, 16, 23]} stroke="#dc2626" strokeWidth={3} lineCap="round" />
-            <Line points={[11.5, 18.5, 20.5, 18.5]} stroke="#dc2626" strokeWidth={3} lineCap="round" />
           </Group>
         )}
 
         {kind === 'brick_kiln' && (
           <Group>
-            <Circle x={19} y={4.5} radius={2} fill="rgba(148,163,184,0.65)" />
-            <Circle x={22.5} y={3} radius={1.5} fill="rgba(148,163,184,0.5)" />
+            {/* Smoke plume drifting right */}
             <Path
-              data="M 13.5 18.5 L 14.8 6.5 L 17.2 6.5 L 18.5 18.5 Z"
-              fill="#9a3412"
-              stroke="#7c2d12"
-              strokeWidth={1.2}
+              data="M 13.2 6.2 C 13.5 3.8 16.5 3.5 19.5 3 C 22 2.6 24.5 2 26.5 2.4 C 24 3.8 21 4.8 18 5.4 C 16 5.8 14.8 6.4 14 7 Z"
+              fill="rgba(107,114,128,0.65)"
             />
-            <Ellipse
-              x={16}
-              y={23}
-              radiusX={12.5}
-              radiusY={5.8}
-              fill="#fde68a"
-              stroke="#9a3412"
-              strokeWidth={1.8}
+            {/* Tall slender tapered grey chimney */}
+            <Path
+              data="M 11.6 22.8 L 12.4 7 L 14.4 7 L 15.2 22.8 Z"
+              fill="#9ca3af"
+              stroke="#4b5563"
+              strokeWidth={1}
+              lineJoin="round"
             />
-            <Line points={[7, 22.5, 25, 22.5]} stroke="#b45309" strokeWidth={1.1} />
-            <Line points={[10, 25.5, 22, 25.5]} stroke="#b45309" strokeWidth={1.1} />
+            <Rect x={12} y={6.6} width={2.8} height={1.2} fill="#6b7280" stroke="#4b5563" strokeWidth={0.6} />
+            {/* Rectangular masonry base with vertical vent slots */}
+            <Rect x={10.2} y={22.8} width={6.4} height={6} fill="#e5e7eb" stroke="#4b5563" strokeWidth={1.1} />
+            <Line points={[11.8, 23.2, 11.8, 28.4]} stroke="#4b5563" strokeWidth={0.9} />
+            <Line points={[13.4, 23.2, 13.4, 28.4]} stroke="#4b5563" strokeWidth={0.9} />
+            <Line points={[15, 23.2, 15, 28.4]} stroke="#4b5563" strokeWidth={0.9} />
           </Group>
         )}
 
@@ -408,32 +387,244 @@ export const KonvaSymbolGraphic: React.FC<KonvaSymbolGraphicProps> = React.memo(
 
         {kind === 'hill' && (
           <Group>
+            {/* Base sunlit ochre ridge */}
             <Path
-              data="M 1 25 L 10.5 9.5 L 17.5 19 L 23 11.5 L 31 25 Z"
-              fill="rgba(245,207,166,0.9)"
-              stroke="#b45309"
-              strokeWidth={1.7}
+              data="M 1.5 23.5 L 7.5 18 L 12 19.5 L 18.5 13.5 L 24 16.5 L 30.5 21.5 L 21.5 25 L 11 26 Z"
+              fill="#eab36f"
+              stroke="#7c4a1d"
+              strokeWidth={0.9}
               lineJoin="round"
             />
-            <Line points={[7.8, 14.2, 10.5, 9.5, 13.5, 14]} stroke="#92400e" strokeWidth={1.2} lineCap="round" />
-            <Line points={[20.5, 15, 23, 11.5, 25.8, 15.5]} stroke="#92400e" strokeWidth={1.2} lineCap="round" />
+            {/* Sunlit left ridge faces */}
+            <Path data="M 3 23 L 7.5 18 L 9 23.2 Z" fill="#f7d5a8" />
+            <Path data="M 11.5 24 L 18.5 13.5 L 17.5 22 Z" fill="#d99a5e" />
+            {/* Shaded burnt-sienna right slopes */}
+            <Path data="M 7.5 18 L 12 19.5 L 10.5 24.5 L 9 23.2 Z" fill="#a86228" />
+            <Path data="M 18.5 13.5 L 24 16.5 L 22 23.5 L 17.5 22 Z" fill="#9a4e1c" />
+            <Path data="M 24 16.5 L 30.5 21.5 L 21.5 25 L 22 23.5 Z" fill="#b86b32" />
+            {/* Subtle ridge contour highlight */}
+            <Line
+              points={[1.5, 23.5, 11, 26, 21.5, 25, 30.5, 21.5]}
+              stroke="#6b3a12"
+              strokeWidth={1.1}
+              lineJoin="round"
+            />
           </Group>
         )}
 
         {kind === 'watercourse' && (
           <Group>
+            {/* Pale channel background */}
+            <Rect x={1} y={11} width={30} height={10} fill="#f8fafc" />
+            {/* Soft aqua water strip flowing inside */}
+            <Rect x={1} y={14.5} width={22} height={3.2} fill="#5eead4" opacity={0.85} />
+            <Rect x={23} y={15.1} width={8} height={2} fill="#99f6e4" opacity={0.7} />
+            {/* Top and bottom thin grey banks */}
+            <Line points={[1, 11, 31, 11]} stroke="#6b7280" strokeWidth={0.9} />
+            <Line points={[1, 21, 31, 21]} stroke="#6b7280" strokeWidth={0.9} />
+            {/* Inner dotted flow banks */}
+            <Line points={[1.5, 13.4, 30.5, 13.4]} stroke="#4b5563" strokeWidth={0.9} dash={[1.2, 2.2]} />
+            <Line points={[1.5, 18.8, 30.5, 18.8]} stroke="#4b5563" strokeWidth={0.9} dash={[1.2, 2.2]} />
+          </Group>
+        )}
+
+        {kind === 'pond' && (
+          <Group>
+            {/* Outer green grassy rim */}
             <Path
-              data="M 1 20 C 6 10 12 24 16 15 C 21 6 26 19 31 10"
-              stroke="#0284c7"
-              strokeWidth={3.4}
+              data="M 2 16.5 C 2 11.5 8 9.2 15.5 9.2 C 21.5 9.2 26.5 11.2 29.8 14.2 C 31.2 15.8 30.2 18.8 26.8 20.5 C 22 22.8 12.5 23.8 6.5 21.2 C 3.2 19.8 2 18.5 2 16.5 Z"
+              fill="#16a34a"
+              stroke="#15803d"
+              strokeWidth={1.1}
+            />
+            {/* Inner turquoise/sky-blue water body */}
+            <Path
+              data="M 5.8 16.2 C 6 13 10.5 11.5 16 11.6 C 21 11.7 25 13.2 26.5 15.5 C 27.2 16.8 25.5 18.8 22.8 19.6 C 18.5 20.9 11.8 21.2 8.2 19.4 C 6.4 18.5 5.6 17.5 5.8 16.2 Z"
+              fill="#38bdf8"
+              stroke="#0f766e"
+              strokeWidth={0.8}
+            />
+            {/* Soft lighter ripple highlight */}
+            <Path
+              data="M 8.5 15.5 C 10.5 13.8 16.5 13.6 21 14.8 C 23 15.3 23.5 16.8 21.5 17.5 C 17.5 18.8 11.5 18.5 9 17.1 C 8.2 16.7 8 15.9 8.5 15.5 Z"
+              fill="#bae6fd"
+              opacity={0.75}
+            />
+          </Group>
+        )}
+
+        {kind === 'market' && (
+          <Group>
+            {/* Outer building silhouette */}
+            <Rect x={2} y={9.5} width={28} height={15.5} fill="#e5d9c5" stroke="#6b5b47" strokeWidth={1.1} />
+            {/* Flat fascia roof */}
+            <Rect x={1.5} y={8} width={29} height={2.5} fill="#c4b293" stroke="#6b5b47" strokeWidth={0.9} />
+            {/* Dark signboard band */}
+            <Rect x={2.5} y={10.5} width={27} height={4.2} fill="#6b5d47" />
+            <Line points={[4.5, 12.6, 10.5, 12.6]} stroke="#d6c3a5" strokeWidth={0.9} />
+            <Line points={[13, 12.6, 19, 12.6]} stroke="#d6c3a5" strokeWidth={0.9} />
+            <Line points={[21.5, 12.6, 27.5, 12.6]} stroke="#d6c3a5" strokeWidth={0.9} />
+            {/* 3 shop shutter bays */}
+            <Rect x={3.8} y={16.5} width={7} height={8.5} fill="#f5f0e6" stroke="#6b5b47" strokeWidth={0.9} />
+            <Rect x={12.5} y={16.5} width={7} height={8.5} fill="#f5f0e6" stroke="#6b5b47" strokeWidth={0.9} />
+            <Rect x={21.2} y={16.5} width={7} height={8.5} fill="#f5f0e6" stroke="#6b5b47" strokeWidth={0.9} />
+            {/* Subtle dashed shutter lines */}
+            <Line points={[4.6, 19, 10, 19]} stroke="#a89882" strokeWidth={0.7} dash={[1.4, 1]} />
+            <Line points={[4.6, 21.8, 10, 21.8]} stroke="#a89882" strokeWidth={0.7} dash={[1.4, 1]} />
+            <Line points={[13.3, 19, 18.7, 19]} stroke="#a89882" strokeWidth={0.7} dash={[1.4, 1]} />
+            <Line points={[13.3, 21.8, 18.7, 21.8]} stroke="#a89882" strokeWidth={0.7} dash={[1.4, 1]} />
+            <Line points={[22, 19, 27.4, 19]} stroke="#a89882" strokeWidth={0.7} dash={[1.4, 1]} />
+            <Line points={[22, 21.8, 27.4, 21.8]} stroke="#a89882" strokeWidth={0.7} dash={[1.4, 1]} />
+          </Group>
+        )}
+
+        {kind === 'petrol_pump' && (
+          <Group>
+            {/* Sky-blue dispenser body */}
+            <Rect x={6.5} y={4.5} width={13.5} height={22.5} cornerRadius={1.2} fill="#93c5fd" stroke="#1e3a8a" strokeWidth={1.1} />
+            {/* White meter display window */}
+            <Rect x={8.5} y={6.5} width={9.5} height={5.2} fill="#f8fafc" stroke="#1e3a8a" strokeWidth={0.9} />
+            {/* Subtle dispenser panel divider */}
+            <Line points={[7.5, 13.8, 19, 13.8]} stroke="#2563eb" strokeWidth={0.8} />
+            {/* Bottom plinth */}
+            <Rect x={5.5} y={26.2} width={15.5} height={2.2} fill="#60a5fa" stroke="#1e3a8a" strokeWidth={0.9} />
+            {/* Curved hose & nozzle on right */}
+            <Path
+              data="M 20 10.5 C 23.2 10.5 23.5 14 24.4 20.5 L 25.2 26"
+              stroke="#334155"
+              strokeWidth={1.4}
               lineCap="round"
             />
             <Path
-              data="M 1 20 C 6 10 12 24 16 15 C 21 6 26 19 31 10"
-              stroke="#bae6fd"
-              strokeWidth={1.2}
+              data="M 23.8 25.2 L 26.2 25.2 L 26.8 28 L 24.6 28 Z"
+              fill="#64748b"
+              stroke="#1e293b"
+              strokeWidth={0.8}
+              lineJoin="round"
+            />
+          </Group>
+        )}
+
+        {kind === 'tree_2' && (
+          <Group>
+            {/* Slender dark-brown trunk */}
+            <Path data="M 14.5 29 L 15 19 L 17 19 L 17.8 29 Z" fill="#5c4033" />
+            {/* Lush multi-lobe bright green canopy */}
+            <Path
+              data="M 16 3.5 C 19.5 3.5 21.8 5.2 22.4 7.8 C 25.2 8.2 26.8 10.8 26.2 13.8 C 27.2 16 26.2 19 23.6 20 C 21.8 21.4 19 21 17.5 19.8 C 16 20.8 13.5 20.8 12 19.6 C 9.2 20.6 6.8 19 6.2 16.5 C 5.2 14.2 6 11.4 8 10 C 7.8 7 10 4.8 12.8 4.8 C 13.6 3.9 14.8 3.5 16 3.5 Z"
+              fill="#16a34a"
+              stroke="#15803d"
+              strokeWidth={0.9}
+              lineJoin="round"
+            />
+            {/* Upper highlight puff */}
+            <Circle x={13.5} y={10.5} radius={3.6} fill="#22c55e" opacity={0.85} />
+            <Circle x={19} y={11.5} radius={3.2} fill="#22c55e" opacity={0.65} />
+          </Group>
+        )}
+
+        {kind === 'flower' && (
+          <Group>
+            {/* Straight stem */}
+            <Line points={[16, 12.5, 16, 28.5]} stroke="#166534" strokeWidth={1.8} lineCap="round" />
+            {/* Tilted green leaf */}
+            <Path
+              data="M 16 24.5 C 18.5 20.5 22.5 19 23.5 19.8 C 23.8 21.8 20.2 25.8 16 25.8 Z"
+              fill="#22c55e"
+              stroke="#166534"
+              strokeWidth={0.9}
+            />
+            {/* Red 5-petal flower head */}
+            <Circle x={16} y={6.2} radius={3.4} fill="#ef4444" stroke="#b91c1c" strokeWidth={0.6} />
+            <Circle x={20.2} y={9.3} radius={3.4} fill="#ef4444" stroke="#b91c1c" strokeWidth={0.6} />
+            <Circle x={18.6} y={14.2} radius={3.4} fill="#ef4444" stroke="#b91c1c" strokeWidth={0.6} />
+            <Circle x={13.4} y={14.2} radius={3.4} fill="#ef4444" stroke="#b91c1c" strokeWidth={0.6} />
+            <Circle x={11.8} y={9.3} radius={3.4} fill="#ef4444" stroke="#b91c1c" strokeWidth={0.6} />
+            {/* Bright yellow center */}
+            <Circle x={16} y={10.8} radius={2} fill="#fde047" stroke="#ca8a04" strokeWidth={0.5} />
+          </Group>
+        )}
+
+        {kind === 'railway' && (
+          <Group>
+            {/* Two gently curved horizontal rails */}
+            <Path data="M 1.5 13 C 10 10.5 22 10.5 30.5 13" stroke="#111827" strokeWidth={1.6} lineCap="round" />
+            <Path data="M 1.5 21 C 10 18.5 22 18.5 30.5 21" stroke="#111827" strokeWidth={1.6} lineCap="round" />
+            {/* Perpendicular sleeper ties */}
+            <Line points={[4.2, 8.8, 5.4, 24.5]} stroke="#111827" strokeWidth={1.4} lineCap="round" />
+            <Line points={[9.8, 7.6, 10.5, 23.2]} stroke="#111827" strokeWidth={1.4} lineCap="round" />
+            <Line points={[15.5, 7.2, 15.8, 22.8]} stroke="#111827" strokeWidth={1.4} lineCap="round" />
+            <Line points={[21.2, 7.5, 21.1, 23.2]} stroke="#111827" strokeWidth={1.4} lineCap="round" />
+            <Line points={[26.8, 8.5, 26.1, 24.5]} stroke="#111827" strokeWidth={1.4} lineCap="round" />
+          </Group>
+        )}
+
+        {kind === 'tower' && (
+          <Group>
+            {/* Main tapered lattice legs */}
+            <Line points={[11, 29, 14.4, 3.5]} stroke="#475569" strokeWidth={1.1} />
+            <Line points={[21, 29, 17.6, 3.5]} stroke="#475569" strokeWidth={1.1} />
+            {/* Horizontal rungs */}
+            <Line points={[14.4, 3.5, 17.6, 3.5]} stroke="#475569" strokeWidth={0.9} />
+            <Line points={[13.8, 7.8, 18.2, 7.8]} stroke="#475569" strokeWidth={0.8} />
+            <Line points={[13.3, 12.1, 18.7, 12.1]} stroke="#475569" strokeWidth={0.8} />
+            <Line points={[12.7, 16.4, 19.3, 16.4]} stroke="#475569" strokeWidth={0.8} />
+            <Line points={[12.1, 20.8, 19.9, 20.8]} stroke="#475569" strokeWidth={0.8} />
+            <Line points={[11.6, 25, 20.4, 25]} stroke="#475569" strokeWidth={0.8} />
+            <Line points={[11, 29, 21, 29]} stroke="#475569" strokeWidth={1} />
+            {/* X-bracing diagonals */}
+            <Line points={[14.4, 3.5, 18.2, 7.8]} stroke="#64748b" strokeWidth={0.65} />
+            <Line points={[17.6, 3.5, 13.8, 7.8]} stroke="#64748b" strokeWidth={0.65} />
+            <Line points={[13.8, 7.8, 18.7, 12.1]} stroke="#64748b" strokeWidth={0.65} />
+            <Line points={[18.2, 7.8, 13.3, 12.1]} stroke="#64748b" strokeWidth={0.65} />
+            <Line points={[13.3, 12.1, 19.3, 16.4]} stroke="#64748b" strokeWidth={0.65} />
+            <Line points={[18.7, 12.1, 12.7, 16.4]} stroke="#64748b" strokeWidth={0.65} />
+            <Line points={[12.7, 16.4, 19.9, 20.8]} stroke="#64748b" strokeWidth={0.65} />
+            <Line points={[19.3, 16.4, 12.1, 20.8]} stroke="#64748b" strokeWidth={0.65} />
+            <Line points={[12.1, 20.8, 20.4, 25]} stroke="#64748b" strokeWidth={0.65} />
+            <Line points={[19.9, 20.8, 11.6, 25]} stroke="#64748b" strokeWidth={0.65} />
+            <Line points={[11.6, 25, 21, 29]} stroke="#64748b" strokeWidth={0.65} />
+            <Line points={[20.4, 25, 11, 29]} stroke="#64748b" strokeWidth={0.65} />
+          </Group>
+        )}
+
+        {kind === 'hotel' && (
+          <Group>
+            {/* Dark royal-blue rounded square badge */}
+            <Rect x={3} y={3} width={26} height={26} cornerRadius={4} fill="#1e40af" />
+            {/* Teacup body */}
+            <Path
+              data="M 9.2 11 L 20.4 11 L 20.4 17.5 C 20.4 20.2 18.2 21.8 14.8 21.8 C 11.4 21.8 9.2 20.2 9.2 17.5 Z"
+              fill="#ffffff"
+            />
+            {/* Cup handle */}
+            <Path
+              data="M 20.2 12.6 L 22.8 12.6 C 24 12.6 24.4 13.4 24.4 14.8 C 24.4 16.2 24 17.1 22.8 17.1 L 20.2 17.1"
+              stroke="#ffffff"
+              strokeWidth={1.7}
               lineCap="round"
-              dash={[3, 3]}
+              lineJoin="round"
+            />
+            {/* Saucer */}
+            <Rect x={6.8} y={22.8} width={18.4} height={2.2} cornerRadius={1.1} fill="#ffffff" />
+          </Group>
+        )}
+
+        {kind === 'transit_point' && (
+          <Group>
+            <Circle x={16} y={16} radius={12.5} fill="#ffffff" stroke="#2dd4bf" strokeWidth={2.4} />
+            <Text
+              x={3.5}
+              y={5}
+              width={25}
+              height={22}
+              text="T"
+              fontSize={16}
+              fontStyle="bold"
+              fontFamily="DM Sans, sans-serif"
+              fill="#1d4ed8"
+              align="center"
+              verticalAlign="middle"
             />
           </Group>
         )}

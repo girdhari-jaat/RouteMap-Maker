@@ -143,7 +143,56 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </span>
         </button>
 
-        {/* 2. TEXT */}
+        {/* 2. ROADS & LINES (Road, Street, Boundaries, FootPrint) */}
+        <div className="border-t border-slate-100 pt-1">
+          <button
+            onClick={() => toggleSection('lines')}
+            className="w-full flex items-center justify-between px-2.5 py-2 rounded-md text-xs font-semibold text-slate-800 hover:bg-slate-100 cursor-pointer"
+          >
+            <span className="flex items-center gap-2">
+              <Minus className="w-4 h-4" />
+              <span>Roads &amp; Lines</span>
+            </span>
+            {openSection === 'lines' ? (
+              <ChevronDown className="w-3.5 h-3.5" />
+            ) : (
+              <ChevronRight className="w-3.5 h-3.5" />
+            )}
+          </button>
+
+          {openSection === 'lines' && (
+            <div className="space-y-0.5 mt-1 pl-1">
+              {LINE_ORDER.map((kind) => {
+                const preset = LINE_PRESETS[kind];
+                const active = toolMode === 'LINE' && activeLineKind === kind;
+                return (
+                  <button
+                    key={kind}
+                    onClick={() => {
+                      setActiveLineKind(kind);
+                      onCloseMobile();
+                    }}
+                    className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-blue-700 text-white'
+                        : 'text-slate-700 hover:bg-slate-100'
+                    }`}
+                  >
+                    <div className="bg-white rounded px-1 py-0.5 flex items-center justify-center shrink-0">
+                      <LinePreviewSvg kind={kind} width={38} />
+                    </div>
+                    <span className="truncate">{preset.label}</span>
+                  </button>
+                );
+              })}
+              <p className="text-[10px] text-slate-500 px-2 pt-1 leading-snug">
+                Tap points to draw. Double-tap or press Finish to end line.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* 3. TEXT */}
         <div className="border-t border-slate-100 pt-1">
           <button
             onClick={() => {
@@ -420,54 +469,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           )}
         </div>
 
-        {/* 4. LINES (Road, Street, Boundaries, FootPrint) */}
-        <div className="border-t border-slate-100 pt-1">
-          <button
-            onClick={() => toggleSection('lines')}
-            className="w-full flex items-center justify-between px-2.5 py-2 rounded-md text-xs font-semibold text-slate-800 hover:bg-slate-100 cursor-pointer"
-          >
-            <span className="flex items-center gap-2">
-              <Minus className="w-4 h-4" />
-              <span>Roads &amp; Lines</span>
-            </span>
-            {openSection === 'lines' ? (
-              <ChevronDown className="w-3.5 h-3.5" />
-            ) : (
-              <ChevronRight className="w-3.5 h-3.5" />
-            )}
-          </button>
-
-          {openSection === 'lines' && (
-            <div className="space-y-0.5 mt-1 pl-1">
-              {LINE_ORDER.map((kind) => {
-                const preset = LINE_PRESETS[kind];
-                const active = toolMode === 'LINE' && activeLineKind === kind;
-                return (
-                  <button
-                    key={kind}
-                    onClick={() => {
-                      setActiveLineKind(kind);
-                      onCloseMobile();
-                    }}
-                    className={`w-full flex items-center gap-2.5 px-2 py-1.5 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-                      active
-                        ? 'bg-blue-700 text-white'
-                        : 'text-slate-700 hover:bg-slate-100'
-                    }`}
-                  >
-                    <div className="bg-white rounded px-1 py-0.5 flex items-center justify-center shrink-0">
-                      <LinePreviewSvg kind={kind} width={38} />
-                    </div>
-                    <span className="truncate">{preset.label}</span>
-                  </button>
-                );
-              })}
-              <p className="text-[10px] text-slate-500 px-2 pt-1 leading-snug">
-                Tap points to draw. Double-tap or press Finish to end line.
-              </p>
-            </div>
-          )}
-        </div>
+        {/* 4. HOUSES */}
 
         {/* 5. SYMBOLS */}
         <div className="border-t border-slate-100 pt-1">

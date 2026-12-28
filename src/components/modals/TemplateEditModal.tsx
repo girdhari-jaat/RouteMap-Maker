@@ -27,11 +27,12 @@ export const TemplateEditModal: React.FC<TemplateEditModalProps> = ({
     key: keyof Omit<TemplateFields, 'direction'>;
     label: string;
     placeholder: string;
+    shared?: boolean;
   }> = [
-    { key: 'villageName', label: 'Village Name', placeholder: 'e.g. Kharoro Charan' },
-    { key: 'uc', label: 'U.C (Union Council)', placeholder: 'e.g. Kharoro Charan' },
-    { key: 'aic', label: 'AIC', placeholder: 'Area In-Charge' },
-    { key: 'teamNo', label: 'Team No', placeholder: 'e.g. 04' },
+    { key: 'villageName', label: 'Village Name', placeholder: 'e.g. Kharoro Charan', shared: true },
+    { key: 'uc', label: 'U.C (Union Council)', placeholder: 'e.g. Kharoro Charan', shared: true },
+    { key: 'aic', label: 'AIC', placeholder: 'Area In-Charge', shared: true },
+    { key: 'teamNo', label: 'Team No', placeholder: 'e.g. 04', shared: true },
     { key: 'dayNo', label: 'Day No', placeholder: 'e.g. 1' },
     {
       key: 'housesOverride',
@@ -40,7 +41,8 @@ export const TemplateEditModal: React.FC<TemplateEditModalProps> = ({
     },
     { key: 'schM', label: 'Sch:/M #', placeholder: 'Schools / Madaris' },
     { key: 'firstHouseLabel', label: '1st House Label', placeholder: 'Starting house name' },
-    { key: 'endHouseLabel', label: 'End House / CVS Label', placeholder: 'Ending house or CVS' },
+    { key: 'endHouseLabel', label: 'End House Label', placeholder: 'Ending house name' },
+    { key: 'cvsLabel', label: 'CVS (Community Vaccine Site)', placeholder: 'CVS household name' },
   ];
 
   return (
@@ -65,19 +67,31 @@ export const TemplateEditModal: React.FC<TemplateEditModalProps> = ({
               className={`flex flex-col gap-1 ${
                 f.key === 'villageName' ||
                 f.key === 'firstHouseLabel' ||
-                f.key === 'endHouseLabel'
+                f.key === 'endHouseLabel' ||
+                f.key === 'cvsLabel'
                   ? 'sm:col-span-2'
                   : ''
               }`}
             >
-              <span className="text-[11px] font-semibold text-slate-600">
-                {f.label}
+              <span className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
+                <span>{f.label}</span>
+                {f.shared && (
+                  <span className="text-[10px] font-medium text-blue-600">
+                    All pages
+                  </span>
+                )}
               </span>
               <input
                 type="text"
                 value={page.fields[f.key] || ''}
                 placeholder={f.placeholder}
-                onChange={(e) => updateTemplateField(f.key, e.target.value)}
+                onChange={(e) =>
+                  updateTemplateField(
+                    f.key,
+                    e.target.value,
+                    f.shared ? 'all' : 'page'
+                  )
+                }
                 className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-blue-600 text-slate-900"
               />
             </label>
