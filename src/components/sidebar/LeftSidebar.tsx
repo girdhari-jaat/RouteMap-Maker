@@ -79,6 +79,8 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   const setActiveShapeKind = useEditorStore((s) => s.setActiveShapeKind);
   const updateTextSettings = useEditorStore((s) => s.updateTextSettings);
   const updateShapeSettings = useEditorStore((s) => s.updateShapeSettings);
+  const housePlacementMode = useEditorStore((s) => s.housePlacementMode);
+  const setHousePlacementMode = useEditorStore((s) => s.setHousePlacementMode);
   const updateHouseSettings = useEditorStore((s) => s.updateHouseSettings);
   const renumberAllHouses = useEditorStore((s) => s.renumberAllHouses);
   const setSelectedIds = useEditorStore((s) => s.setSelectedIds);
@@ -422,6 +424,31 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                   {totalHouses}
                 </span>
               </div>
+              <div className="grid grid-cols-3 gap-1 bg-slate-200/70 p-0.5 rounded-md">
+                {(
+                  [
+                    { id: 'single', label: 'Tap' },
+                    { id: 'area', label: 'Area' },
+                    { id: 'swipe', label: 'Swipe' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setToolMode('HOUSE');
+                      setHousePlacementMode(m.id);
+                    }}
+                    className={`py-1 rounded text-[10.5px] font-semibold transition-colors cursor-pointer ${
+                      housePlacementMode === m.id
+                        ? 'bg-blue-700 text-white shadow-xs'
+                        : 'text-slate-700 hover:bg-white/80'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
               <div className="grid grid-cols-2 gap-1.5">
                 <label className="flex flex-col gap-0.5">
                   <span className="text-[10px] text-slate-500">Start #</span>
@@ -509,7 +536,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 {activePage.houseSettings.startNumber + Math.max(0, totalHouses - 1)})
               </button>
               <p className="text-[10px] text-slate-500 leading-snug">
-                Tap repeatedly to place numbered houses. House #1 auto-styles as Start House.
+                {housePlacementMode === 'area'
+                  ? 'Drag a box over a settlement, then pick 10–25 houses to fill neatly.'
+                  : housePlacementMode === 'swipe'
+                    ? 'Swipe along a street or lane to stamp evenly spaced houses (1 Undo removes swipe).'
+                    : 'Tap repeatedly to place numbered houses. House #1 auto-styles as Start House.'}
               </p>
             </div>
           )}

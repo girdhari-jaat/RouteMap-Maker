@@ -61,30 +61,20 @@ export const MobileToolsBar: React.FC = () => {
   useEffect(() => {
     if (!trayOpen) return;
 
+    const isLandscapeDrawer = () =>
+      window.matchMedia('(max-height: 500px) and (orientation: landscape)').matches;
+
     const handleDocPointerDown = (e: PointerEvent) => {
+      if (!isLandscapeDrawer()) return;
       const target = e.target as Node | null;
       if (rootRef.current && target && !rootRef.current.contains(target)) {
         setTrayOpen(false);
       }
     };
 
-    const handleDocFocusIn = (e: FocusEvent) => {
-      const el = e.target as HTMLElement | null;
-      if (!el) return;
-      if (
-        (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') &&
-        rootRef.current &&
-        !rootRef.current.contains(el)
-      ) {
-        setTrayOpen(false);
-      }
-    };
-
     document.addEventListener('pointerdown', handleDocPointerDown, true);
-    document.addEventListener('focusin', handleDocFocusIn, true);
     return () => {
       document.removeEventListener('pointerdown', handleDocPointerDown, true);
-      document.removeEventListener('focusin', handleDocFocusIn, true);
     };
   }, [trayOpen]);
 
@@ -94,8 +84,10 @@ export const MobileToolsBar: React.FC = () => {
   const activeSymbolKind = useEditorStore((s) => s.activeSymbolKind);
   const activeShapeKind = useEditorStore((s) => s.activeShapeKind);
   const textSettings = useEditorStore((s) => s.textSettings);
+  const housePlacementMode = useEditorStore((s) => s.housePlacementMode);
 
   const setToolMode = useEditorStore((s) => s.setToolMode);
+  const setHousePlacementMode = useEditorStore((s) => s.setHousePlacementMode);
   const setActiveLineKind = useEditorStore((s) => s.setActiveLineKind);
   const setActiveSymbolKind = useEditorStore((s) => s.setActiveSymbolKind);
   const setActiveShapeKind = useEditorStore((s) => s.setActiveShapeKind);
@@ -206,6 +198,28 @@ export const MobileToolsBar: React.FC = () => {
 
             {toolMode === 'HOUSE' && (
               <>
+                <div className="flex items-center rounded-lg bg-slate-200/80 p-0.5 shrink-0 phone-landscape:grid phone-landscape:grid-cols-3 phone-landscape:w-full">
+                  {(
+                    [
+                      { id: 'single', label: 'Tap' },
+                      { id: 'area', label: 'Area' },
+                      { id: 'swipe', label: 'Swipe' },
+                    ] as const
+                  ).map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setHousePlacementMode(m.id)}
+                      className={`px-2.5 py-1 phone-landscape:px-1 rounded-md text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                        housePlacementMode === m.id
+                          ? 'bg-blue-700 text-white shadow-xs'
+                          : 'text-slate-700'
+                      }`}
+                    >
+                      {m.label}
+                    </button>
+                  ))}
+                </div>
                 <div className="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-white border border-slate-200 shrink-0 text-[11px] font-semibold text-slate-700 tabular-nums">
                   <span>Next:</span>
                   <span className="text-blue-700">#{nextHouseNum}</span>

@@ -17,6 +17,7 @@ import {
   Line,
   Rect,
   Stage,
+  Text as KonvaText,
   Transformer,
 } from 'react-konva';
 import { Check, Minus, Plus, X } from 'lucide-react';
@@ -51,6 +52,7 @@ import {
   getOrderedObjectsForPage,
 } from '../../constants/layers';
 import {
+  computeNextHouseNumber,
   countHouses,
   countSchoolsAndMadarsas,
   useEditorStore,
@@ -72,6 +74,92 @@ export interface MapCanvasHandle {
 interface GuideLine {
   orientation: 'H' | 'V';
   pos: number;
+}
+
+interface AreaFillRect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  fromRight: boolean;
+  fromBottom: boolean;
+  verticalFirst: boolean;
+}
+
+const AREA_FILL_PRESETS = [10, 15, 20, 25];
+
+function computeAreaFillHousePoints(
+  box: AreaFillRect,
+  count: number,
+  houseSize: number
+): Array<{ x: number; y: number }> {
+  if (count <= 0 || box.width <= 0 || box.height <= 0) return [];
+  const pad = houseSize / 2;
+  const drawMinX = DRAW_AREA.x + pad;
+  const drawMaxX = DRAW_AREA.x + DRAW_AREA.width - pad;
+  const drawMinY = DRAW_AREA.y + pad;
+  const drawMaxY = DRAW_AREA.y + DRAW_AREA.height - pad;
+  const clampPt = (x: number, y: number) => ({
+    x: Math.max(drawMinX, Math.min(drawMaxX, x)),
+    y: Math.max(drawMinY, Math.min(drawMaxY, y)),
+  });
+
+  if (count === 1) {
+    return [clampPt(box.x + box.width / 2, box.y + box.height / 2)];
+  }
+
+  // Pick (cols, rows) that maximizes minimum cell spacing inside the box
+  let bestCols = Math.max(1, Math.round(Math.sqrt((count * box.width) / box.height)));
+  let bestScore = -Infinity;
+  for (let c = 1; c <= count; c++) {
+    const r = Math.ceil(count / c);
+    const cw = box.width / c;
+    const ch = box.height / r;
+    const minCell = Math.min(cw, ch);
+    const aspectPenalty = Math.abs(Math.log((cw / Math.max(1, ch))));
+    const score = minCell - aspectPenalty * 2;
+    if (score > bestScore) {
+      bestScore = score;
+      bestCols = c;
+    }
+  }
+
+  const cols = bestCols;
+  const rows = Math.ceil(count / cols);
+  const innerPadX = Math.min(pad * 0.8, box.width * 0.08);
+  const innerPadY = Math.min(pad * 0.8, box.height * 0.08);
+  const usableW = Math.max(1, box.width - innerPadX * 2);
+  const usableH = Math.max(1, box.height - innerPadY * 2);
+  const stepX = cols > 1 ? usableW / (cols - 1) : 0;
+  const stepY = rows > 1 ? usableH / (rows - 1) : 0;
+
+  // Start from the corner where dragging began and flow straight along the dominant drag axis (no zig-zag)
+  const pts: Array<{ x: number; y: number }> = [];
+  const getColX = (stepIdx: number) => {
+    const col = box.fromRight ? cols - 1 - stepIdx : stepIdx;
+    return cols > 1 ? box.x + innerPadX + col * stepX : box.x + box.width / 2;
+  };
+  const getRowY = (stepIdx: number) => {
+    const row = box.fromBottom ? rows - 1 - stepIdx : stepIdx;
+    return rows > 1 ? box.y + innerPadY + row * stepY : box.y + box.height / 2;
+  };
+
+  if (box.verticalFirst) {
+    for (let c = 0; c < cols && pts.length < count; c++) {
+      const cx = getColX(c);
+      for (let r = 0; r < rows && pts.length < count; r++) {
+        pts.push(clampPt(cx, getRowY(r)));
+      }
+    }
+  } else {
+    for (let r = 0; r < rows && pts.length < count; r++) {
+      const cy = getRowY(r);
+      for (let c = 0; c < cols && pts.length < count; c++) {
+        pts.push(clampPt(getColX(c), cy));
+      }
+    }
+  }
+  return pts;
 }
 
 export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
@@ -106,6 +194,15 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     x2: 0,
     y2: 0,
   });
+  // Area Box Fill states (drag box -> pick 10/15/20/25/custom -> Place)
+  const [areaFillDrag, setAreaFillDrag] = useState<{
+    x1: number;
+    y1: number;
+    x2: number;
+    y2: number;
+  } | null>(null);
+  const [pendingAreaFill, setPendingAreaFill] = useState<AreaFillRect | null>(null);
+  const [areaFillCount, setAreaFillCount] = useState(15);
   const [guides, setGuides] = useState<GuideLine[]>([]);
   const [spacePressed, setSpacePressed] = useState(false);
 
@@ -130,10 +227,17 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const lineDragStartPtRef = useRef<{ x: number; y: number } | null>(null);
   const lineDragMovedRef = useRef(false);
   const lastLineDragPtRef = useRef<{ x: number; y: number } | null>(null);
+  // Ref-backed Street Swipe & Area Box Fill house placement
+  const isSwipingHousesRef = useRef(false);
+  const swipeHouseLastPtRef = useRef<{ x: number; y: number } | null>(null);
+  const swipeHouseSnapshotDoneRef = useRef(false);
+  const swipeHouseCountRef = useRef(0);
+  const areaFillDragRef = useRef<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
 
   // Store selectors
   const project = useEditorStore((s) => s.project);
   const toolMode = useEditorStore((s) => s.toolMode);
+  const housePlacementMode = useEditorStore((s) => s.housePlacementMode);
   const activeSymbolKind = useEditorStore((s) => s.activeSymbolKind);
   const activeSymbolSize = useEditorStore((s) => s.activeSymbolSize);
   const activeShapeKind = useEditorStore((s) => s.activeShapeKind);
@@ -160,6 +264,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const setZoom = useEditorStore((s) => s.setZoom);
   const setPan = useEditorStore((s) => s.setPan);
   const addHouseAt = useEditorStore((s) => s.addHouseAt);
+  const addHousesBatchAt = useEditorStore((s) => s.addHousesBatchAt);
   const addObject = useEditorStore((s) => s.addObject);
   const updateObject = useEditorStore((s) => s.updateObject);
   const deleteById = useEditorStore((s) => s.deleteById);
@@ -328,12 +433,19 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     lineDragStartPtRef.current = null;
     lineDragMovedRef.current = false;
     lastLineDragPtRef.current = null;
+    isSwipingHousesRef.current = false;
+    swipeHouseLastPtRef.current = null;
+    swipeHouseSnapshotDoneRef.current = false;
+    swipeHouseCountRef.current = 0;
+    areaFillDragRef.current = null;
+    setAreaFillDrag(null);
+    setPendingAreaFill(null);
     setDrawingLinePoints([]);
     setDrawingPolygonPoints([]);
     setHoverPoint(null);
     setDragShape(null);
     setFreehandPoints(null);
-  }, [toolMode, activePage.id, activeShapeKind, lineSettings.kind]);
+  }, [toolMode, housePlacementMode, activePage.id, activeShapeKind, lineSettings.kind]);
 
   // Attach Konva Transformer to selected nodes
   useEffect(() => {
@@ -677,6 +789,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       lineDragStartPtRef.current = null;
       lineDragMovedRef.current = false;
       lastLineDragPtRef.current = null;
+      isSwipingHousesRef.current = false;
+      swipeHouseLastPtRef.current = null;
+      swipeHouseSnapshotDoneRef.current = false;
+      swipeHouseCountRef.current = 0;
+      areaFillDragRef.current = null;
+      setAreaFillDrag(null);
       setHoverPoint(null);
       setSelectionBox((prev) => (prev.visible ? { ...prev, visible: false } : prev));
       return;
@@ -824,9 +942,29 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       return;
     }
 
-    // ========== CONTINUOUS HOUSE TOOL ==========
+    // ========== CONTINUOUS HOUSE TOOL (Tap | Area Fill | Swipe) ==========
     if (toolMode === 'HOUSE') {
-      const hPad = activePage.houseSettings.size / 2;
+      const hSize = activePage.houseSettings.size;
+      const hPad = hSize / 2;
+      if (housePlacementMode === 'area') {
+        if ('touches' in e.evt) e.evt.preventDefault();
+        setPendingAreaFill(null);
+        const startPt = clampToDrawArea(pt.x, pt.y);
+        const drag = { x1: startPt.x, y1: startPt.y, x2: startPt.x, y2: startPt.y };
+        areaFillDragRef.current = drag;
+        setAreaFillDrag(drag);
+        return;
+      }
+      if (housePlacementMode === 'swipe') {
+        if ('touches' in e.evt) e.evt.preventDefault();
+        const hp = clampToDrawArea(pt.x, pt.y, hPad);
+        isSwipingHousesRef.current = true;
+        swipeHouseLastPtRef.current = hp;
+        swipeHouseSnapshotDoneRef.current = true;
+        swipeHouseCountRef.current = 1;
+        addHousesBatchAt([hp], true);
+        return;
+      }
       const hp = clampToDrawArea(sx, sy, hPad);
       addHouseAt(hp.x, hp.y);
       return;
@@ -1009,6 +1147,44 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       return;
     }
 
+    if (toolMode === 'HOUSE' && areaFillDragRef.current) {
+      if ('touches' in e.evt) e.evt.preventDefault();
+      const endPt = clampToDrawArea(pt.x, pt.y);
+      const next = { ...areaFillDragRef.current, x2: endPt.x, y2: endPt.y };
+      areaFillDragRef.current = next;
+      setAreaFillDrag(next);
+      return;
+    }
+
+    if (toolMode === 'HOUSE' && isSwipingHousesRef.current && swipeHouseLastPtRef.current) {
+      if ('touches' in e.evt) e.evt.preventDefault();
+      const hSize = activePage.houseSettings.size;
+      const hPad = hSize / 2;
+      const spacing = Math.max(16, Math.round(hSize * 0.92));
+      const curPt = clampToDrawArea(pt.x, pt.y, hPad);
+      const last = swipeHouseLastPtRef.current;
+      const dx = curPt.x - last.x;
+      const dy = curPt.y - last.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist >= spacing) {
+        const steps = Math.floor(dist / spacing);
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const pts: Array<{ x: number; y: number }> = [];
+        for (let i = 1; i <= steps; i++) {
+          const p = clampToDrawArea(last.x + ux * spacing * i, last.y + uy * spacing * i, hPad);
+          pts.push(p);
+        }
+        if (pts.length > 0) {
+          swipeHouseLastPtRef.current = pts[pts.length - 1];
+          swipeHouseCountRef.current += pts.length;
+          addHousesBatchAt(pts, !swipeHouseSnapshotDoneRef.current);
+          swipeHouseSnapshotDoneRef.current = true;
+        }
+      }
+      return;
+    }
+
     const clampedHover = clampToDrawArea(snapValue(pt.x), snapValue(pt.y));
 
     if (toolMode === 'LINE') {
@@ -1103,6 +1279,45 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     if (isErasingRef.current) {
       isErasingRef.current = false;
       eraseSwipeSnapshotRef.current = false;
+      return;
+    }
+
+    if (toolMode === 'HOUSE' && areaFillDragRef.current) {
+      const drag = areaFillDragRef.current;
+      areaFillDragRef.current = null;
+      setAreaFillDrag(null);
+      const x = Math.min(drag.x1, drag.x2);
+      const y = Math.min(drag.y1, drag.y2);
+      const width = Math.abs(drag.x2 - drag.x1);
+      const height = Math.abs(drag.y2 - drag.y1);
+      if (width >= 28 && height >= 24) {
+        const hSize = activePage.houseSettings.size;
+        const approxCols = Math.max(1, Math.floor(width / Math.max(20, hSize * 1.3)));
+        const approxRows = Math.max(1, Math.floor(height / Math.max(20, hSize * 1.3)));
+        const suggested = Math.min(25, Math.max(10, Math.round((approxCols * approxRows) / 5) * 5));
+        setAreaFillCount(suggested);
+        setPendingAreaFill({
+          x,
+          y,
+          width,
+          height,
+          fromRight: drag.x2 < drag.x1,
+          fromBottom: drag.y2 < drag.y1,
+          verticalFirst: height > width,
+        });
+      }
+      return;
+    }
+
+    if (toolMode === 'HOUSE' && isSwipingHousesRef.current) {
+      const total = swipeHouseCountRef.current;
+      isSwipingHousesRef.current = false;
+      swipeHouseLastPtRef.current = null;
+      swipeHouseSnapshotDoneRef.current = false;
+      swipeHouseCountRef.current = 0;
+      if (total >= 2) {
+        showToast(`Placed ${total} houses (Undo removes swipe)`);
+      }
       return;
     }
 
@@ -1927,6 +2142,86 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
             />
           )}
 
+          {/* Area Box Fill Live Preview (Settlement Box + Ghost Numbered Houses) */}
+          {(() => {
+            const activeBox: AreaFillRect | null = areaFillDrag
+              ? {
+                  x: Math.min(areaFillDrag.x1, areaFillDrag.x2),
+                  y: Math.min(areaFillDrag.y1, areaFillDrag.y2),
+                  width: Math.abs(areaFillDrag.x2 - areaFillDrag.x1),
+                  height: Math.abs(areaFillDrag.y2 - areaFillDrag.y1),
+                  fromRight: areaFillDrag.x2 < areaFillDrag.x1,
+                  fromBottom: areaFillDrag.y2 < areaFillDrag.y1,
+                  verticalFirst:
+                    Math.abs(areaFillDrag.y2 - areaFillDrag.y1) >
+                    Math.abs(areaFillDrag.x2 - areaFillDrag.x1),
+                }
+              : pendingAreaFill;
+            if (!activeBox || (activeBox.width < 12 && activeBox.height < 12)) return null;
+            const hSize = activePage.houseSettings.size;
+            const previewCount = pendingAreaFill
+              ? areaFillCount
+              : Math.min(
+                  25,
+                  Math.max(
+                    10,
+                    Math.round(
+                      (Math.max(1, Math.floor(activeBox.width / Math.max(20, hSize * 1.3))) *
+                        Math.max(1, Math.floor(activeBox.height / Math.max(20, hSize * 1.3)))) /
+                        5
+                    ) * 5
+                  )
+                );
+            const previewPts =
+              activeBox.width >= 28 && activeBox.height >= 24
+                ? computeAreaFillHousePoints(activeBox, previewCount, hSize)
+                : [];
+            const startNum = computeNextHouseNumber(activePage);
+            const r = Math.max(7, Math.min(13, hSize * 0.4));
+            return (
+              <Group listening={false}>
+                <Rect
+                  x={activeBox.x}
+                  y={activeBox.y}
+                  width={activeBox.width}
+                  height={activeBox.height}
+                  fill="rgba(29, 86, 168, 0.08)"
+                  stroke="#1d56a8"
+                  strokeWidth={1.6}
+                  dash={[6, 4]}
+                  cornerRadius={4}
+                />
+                {previewPts.map((p, idx) => (
+                  <Group key={idx} x={p.x} y={p.y}>
+                    <Rect
+                      x={-r}
+                      y={-r}
+                      width={r * 2}
+                      height={r * 2}
+                      fill="rgba(255, 248, 241, 0.88)"
+                      stroke="#b87344"
+                      strokeWidth={1.2}
+                      cornerRadius={2}
+                    />
+                    <KonvaText
+                      x={-r}
+                      y={-r}
+                      width={r * 2}
+                      height={r * 2}
+                      text={String(startNum + idx)}
+                      fontSize={Math.max(7, Math.min(10, Math.round(r * 0.9)))}
+                      fontStyle="bold"
+                      fontFamily="IBM Plex Mono, DM Sans, sans-serif"
+                      fill="#92400e"
+                      align="center"
+                      verticalAlign="middle"
+                    />
+                  </Group>
+                ))}
+              </Group>
+            );
+          })()}
+
           {/* Resize / Rotate Transformer */}
           <Transformer
             ref={trRef}
@@ -2027,6 +2322,99 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
           <Minus className="w-4 h-4 stroke-[2.2]" />
         </button>
       </div>
+
+      {/* Floating Area Box Fill Confirmation Popup */}
+      {pendingAreaFill && (() => {
+        const startNum = computeNextHouseNumber(activePage);
+        const boxCenterX = (pendingAreaFill.x + pendingAreaFill.width / 2) * zoom + panX;
+        const boxBottomY = (pendingAreaFill.y + pendingAreaFill.height) * zoom + panY;
+        const boxTopY = pendingAreaFill.y * zoom + panY;
+        const popW = 248;
+        const popH = 104;
+        const left = Math.max(8, Math.min(boxCenterX - popW / 2, viewportSize.width - popW - 8));
+        const top =
+          boxBottomY + 12 + popH <= viewportSize.height - 8
+            ? boxBottomY + 12
+            : Math.max(8, boxTopY - popH - 12);
+        return (
+          <div
+            className="absolute z-30 no-print bg-white border border-slate-300 rounded-xl shadow-xl p-2.5 w-[248px]"
+            style={{ left, top }}
+          >
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-[11px] font-bold text-slate-800">
+                Fill Area · #{startNum}–{startNum + areaFillCount - 1}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPendingAreaFill(null)}
+                aria-label="Cancel area fill"
+                className="p-0.5 rounded hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-1 mb-2">
+              {AREA_FILL_PRESETS.map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => setAreaFillCount(n)}
+                  className={`py-1 rounded-md text-xs font-bold border cursor-pointer transition-colors ${
+                    areaFillCount === n
+                      ? 'bg-blue-700 border-blue-700 text-white'
+                      : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-blue-50'
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+            <div className="flex items-center gap-1.5">
+              <div className="flex items-center rounded-md border border-slate-200 bg-slate-50 overflow-hidden shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setAreaFillCount((c) => Math.max(1, c - 1))}
+                  className="px-2 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200 cursor-pointer"
+                >
+                  −
+                </button>
+                <span className="px-2 text-xs font-bold text-slate-900 tabular-nums min-w-[28px] text-center">
+                  {areaFillCount}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAreaFillCount((c) => Math.min(60, c + 1))}
+                  className="px-2 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200 cursor-pointer"
+                >
+                  +
+                </button>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  const pts = computeAreaFillHousePoints(
+                    pendingAreaFill,
+                    areaFillCount,
+                    activePage.houseSettings.size
+                  );
+                  const created = addHousesBatchAt(pts, true);
+                  setPendingAreaFill(null);
+                  if (created.length > 0) {
+                    const first = created[0].houseNumber;
+                    const last = created[created.length - 1].houseNumber;
+                    showToast(`Placed ${created.length} houses (#${first}–#${last})`);
+                  }
+                }}
+                className="flex-1 flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                Place {areaFillCount}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* Floating Finish / Cancel control while drawing multi-point line or polygon */}
       {(drawingLinePoints.length >= 2 || drawingPolygonPoints.length >= 2) && (

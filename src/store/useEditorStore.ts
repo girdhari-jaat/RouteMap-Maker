@@ -17,6 +17,7 @@ import {
   ActiveTemplateEdit,
   ContextMenuState,
   HouseObject,
+  HousePlacementMode,
   HouseSettings,
   HouseStatus,
   LayerGroupId,
@@ -94,19 +95,29 @@ function cloneObjects(objs: MapObject[]): MapObject[] {
   return JSON.parse(JSON.stringify(objs)) as MapObject[];
 }
 
+function computeSmallestUnusedHouseNumber(
+  objects: MapObject[],
+  startNumber: number
+): number {
+  const used = new Set<number>();
+  for (const obj of objects) {
+    if (obj.type === 'house') used.add(obj.houseNumber);
+  }
+  let candidate = Math.max(1, startNumber);
+  while (used.has(candidate)) {
+    candidate += 1;
+  }
+  return candidate;
+}
+
 function computeNextHouseNumber(page: MapPage): number {
   const used = new Set<number>();
-  let maxNum = page.houseSettings.startNumber - 1;
   for (const obj of page.objects) {
     if (obj.type === 'house') {
       used.add(obj.houseNumber);
-      if (obj.houseNumber > maxNum) maxNum = obj.houseNumber;
     }
   }
   let candidate = Math.max(page.houseSettings.startNumber, page.houseSettings.nextNumber);
-  if (used.has(candidate)) {
-    candidate = maxNum + 1;
-  }
   while (used.has(candidate)) {
     candidate += 1;
   }
@@ -186,6 +197,7 @@ interface EditorState {
   activeSymbolKind: SymbolKind;
   activeSymbolSize: number;
   activeShapeKind: ShapeKind;
+  housePlacementMode: HousePlacementMode;
   textSettings: TextSettings;
   lineSettings: LineSettings;
   shapeSettings: ShapeSettings;
@@ -221,6 +233,7 @@ interface EditorState {
   setActiveSymbolKind: (kind: SymbolKind) => void;
   setActiveSymbolSize: (size: number) => void;
   setActiveShapeKind: (kind: ShapeKind) => void;
+  setHousePlacementMode: (mode: HousePlacementMode) => void;
   updateTextSettings: (patch: Partial<TextSettings>) => void;
   updateLineSettings: (patch: Partial<LineSettings>) => void;
   updateShapeSettings: (patch: Partial<ShapeSettings>) => void;
@@ -272,6 +285,10 @@ interface EditorState {
 
   // Object operations
   addHouseAt: (x: number, y: number) => HouseObject;
+  addHousesBatchAt: (
+    points: Array<{ x: number; y: number }>,
+    recordHistory?: boolean
+  ) => HouseObject[];
   addObject: (obj: MapObject, recordHistory?: boolean) => void;
   updateObject: (id: string, patch: Partial<MapObject>, recordHistory?: boolean) => void;
   updateObjectsBatch: (
@@ -329,6 +346,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   activeSymbolKind: 'mosque',
   activeSymbolSize: SYMBOL_LIBRARY.find((m) => m.kind === 'mosque')?.defaultSize ?? 26,
   activeShapeKind: 'polygon',
+  housePlacementMode: 'swipe',
 
   textSettings: {
     fontSize: 15,
@@ -430,6 +448,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       };
     });
   },
+
+  setHousePlacementMode: (mode) => set({ housePlacementMode: mode }),
 
   setActiveLineKind: (kind) => {
     const preset = LINE_PRESETS[kind];
@@ -603,9 +623,18 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     set({
       project: {
         ...state.project,
-        pages: state.project.pages.map((p) =>
-          p.id === pid ? { ...p, objects: previous } : p
-        ),
+        pages: state.project.pages.map((p) => {
+          if (p.id !== pid) return p;
+          const nextNumber = computeSmallestUnusedHouseNumber(
+            previous,
+            p.houseSettings.startNumber
+          );
+          return {
+            ...p,
+            objects: previous,
+            houseSettings: { ...p.houseSettings, nextNumber },
+          };
+        }),
       },
       history: {
         ...state.history,
@@ -631,7 +660,18 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     set({
       project: {
         ...state.project,
-        pages: state.project.pages.map((p) => (p.id === pid ? { ...p, objects: next } : p)),
+        pages: state.project.pages.map((p) => {
+          if (p.id !== pid) return p;
+          const nextNumber = computeSmallestUnusedHouseNumber(
+            next,
+            p.houseSettings.startNumber
+          );
+          return {
+            ...p,
+            objects: next,
+            houseSettings: { ...p.houseSettings, nextNumber },
+          };
+        }),
       },
       history: {
         ...state.history,
@@ -950,6 +990,78 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     return house;
   },
 
+  addHousesBatchAt: (points, recordHistory = true) => {
+    if (points.length === 0) return [];
+    const state = get();
+    const page = getActivePage(state.project);
+    if (recordHistory) state.pushHistorySnapshot(page.id);
+    const used = new Set<number>();
+    for (const obj of page.objects) {
+      if (obj.type === 'house') used.add(obj.houseNumber);
+    }
+    let candidate = Math.max(page.houseSettings.startNumber, page.houseSettings.nextNumber);
+    const created: HouseObject[] = points.map((pt) => {
+      while (used.has(candidate)) {
+        candidate += 1;
+      }
+      const num = candidate;
+      used.add(num);
+      candidate += 1;
+      return {
+        id: generateId('house'),
+        type: 'house',
+        x: Math.round(pt.x),
+        y: Math.round(pt.y),
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+        opacity: 1,
+        visible: true,
+        locked: false,
+        houseNumber: num,
+        status: num === 1 ? 'start' : 'normal',
+        size: page.houseSettings.size,
+        numberFontSize: page.houseSettings.numberFontSize,
+        numberPosition: 'inside',
+        strokeColor: '#b87344',
+        fillColor: '#fff8f1',
+      };
+    });
+    while (used.has(candidate)) {
+      candidate += 1;
+    }
+    const nextNumber = candidate;
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) => {
+          if (p.id !== s.project.activePageId) return p;
+          const cleanedObjects = p.objects.map((o) =>
+            o.type === 'house' && o.status === 'end'
+              ? { ...o, status: 'normal' as const }
+              : o
+          );
+          const nextPage: MapPage = {
+            ...p,
+            objects: [...cleanedObjects, ...created],
+            houseSettings: { ...p.houseSettings, nextNumber },
+          };
+          if (isSmartFootprintEnabled(nextPage)) {
+            const reconciled = reconcileSmartFootprints(nextPage);
+            return {
+              ...nextPage,
+              objects: reconciled.objects,
+              suppressedFootprints: reconciled.suppressedFootprints,
+            };
+          }
+          return nextPage;
+        }),
+      },
+    }));
+    scheduleSave(get);
+    return created;
+  },
+
   addObject: (obj, recordHistory = true) => {
     const state = get();
     if (recordHistory) state.pushHistorySnapshot();
@@ -1117,9 +1229,19 @@ export const useEditorStore = create<EditorState>((set, get) => ({
             extraSuppressed.length > 0
               ? Array.from(new Set([...(p.suppressedFootprints || []), ...extraSuppressed]))
               : p.suppressedFootprints;
+          const nextHouseSettings = deletedHouse
+            ? {
+                ...p.houseSettings,
+                nextNumber: computeSmallestUnusedHouseNumber(
+                  remaining,
+                  p.houseSettings.startNumber
+                ),
+              }
+            : p.houseSettings;
           const nextPage: MapPage = {
             ...p,
             objects: remaining,
+            houseSettings: nextHouseSettings,
             suppressedFootprints: nextSuppressed,
           };
           if (deletedHouse && isSmartFootprintEnabled(nextPage)) {
@@ -1156,9 +1278,21 @@ export const useEditorStore = create<EditorState>((set, get) => ({
             extraSuppressed.length > 0
               ? Array.from(new Set([...(p.suppressedFootprints || []), ...extraSuppressed]))
               : p.suppressedFootprints;
+          const remaining = p.objects.filter((o) => o.id !== id);
+          const nextHouseSettings =
+            target?.type === 'house'
+              ? {
+                  ...p.houseSettings,
+                  nextNumber: computeSmallestUnusedHouseNumber(
+                    remaining,
+                    p.houseSettings.startNumber
+                  ),
+                }
+              : p.houseSettings;
           const nextPage: MapPage = {
             ...p,
-            objects: p.objects.filter((o) => o.id !== id),
+            objects: remaining,
+            houseSettings: nextHouseSettings,
             suppressedFootprints: nextSuppressed,
           };
           if (target?.type === 'house' && isSmartFootprintEnabled(nextPage)) {
@@ -1205,9 +1339,21 @@ export const useEditorStore = create<EditorState>((set, get) => ({
             extraSuppressed.length > 0
               ? Array.from(new Set([...(p.suppressedFootprints || []), ...extraSuppressed]))
               : p.suppressedFootprints;
+          const remaining = p.objects.filter((o) => o.id !== id);
+          const nextHouseSettings =
+            found.type === 'house'
+              ? {
+                  ...p.houseSettings,
+                  nextNumber: computeSmallestUnusedHouseNumber(
+                    remaining,
+                    p.houseSettings.startNumber
+                  ),
+                }
+              : p.houseSettings;
           const nextPage: MapPage = {
             ...p,
-            objects: p.objects.filter((o) => o.id !== id),
+            objects: remaining,
+            houseSettings: nextHouseSettings,
             suppressedFootprints: nextSuppressed,
           };
           if (found.type === 'house' && isSmartFootprintEnabled(nextPage)) {

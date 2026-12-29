@@ -7,6 +7,8 @@ export type ToolMode =
   | 'SHAPE'
   | 'ERASE';
 
+export type HousePlacementMode = 'single' | 'area' | 'swipe';
+
 export type LineKind =
   | 'road'
   | 'street'
