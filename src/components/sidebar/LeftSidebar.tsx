@@ -121,7 +121,7 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
   ];
 
   const content = (
-    <aside className="w-[236px] h-full bg-white border-r border-slate-200 flex flex-col shrink-0 no-print">
+    <aside className="w-[236px] h-full bg-white border-r border-slate-200 flex flex-col shrink-0 no-print max-lg:pt-[var(--safe-top)] max-lg:pb-[var(--safe-bottom)] max-lg:pl-[var(--safe-left)]">
       {/* Mobile close header */}
       <div className="flex lg:hidden items-center justify-between px-3 py-2 border-b border-slate-200">
         <span className="text-xs font-bold text-slate-900">Map Tools</span>

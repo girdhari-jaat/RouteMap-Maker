@@ -133,7 +133,7 @@ function computeAreaFillHousePoints(
   const stepX = cols > 1 ? usableW / (cols - 1) : 0;
   const stepY = rows > 1 ? usableH / (rows - 1) : 0;
 
-  // Start from the corner where dragging began and flow straight along the dominant drag axis (no zig-zag)
+  // Start from the corner where dragging began and flow continuously (alternating back on each next line)
   const pts: Array<{ x: number; y: number }> = [];
   const getColX = (stepIdx: number) => {
     const col = box.fromRight ? cols - 1 - stepIdx : stepIdx;
@@ -147,14 +147,18 @@ function computeAreaFillHousePoints(
   if (box.verticalFirst) {
     for (let c = 0; c < cols && pts.length < count; c++) {
       const cx = getColX(c);
-      for (let r = 0; r < rows && pts.length < count; r++) {
+      const reverse = c % 2 === 1;
+      for (let i = 0; i < rows && pts.length < count; i++) {
+        const r = reverse ? rows - 1 - i : i;
         pts.push(clampPt(cx, getRowY(r)));
       }
     }
   } else {
     for (let r = 0; r < rows && pts.length < count; r++) {
       const cy = getRowY(r);
-      for (let c = 0; c < cols && pts.length < count; c++) {
+      const reverse = r % 2 === 1;
+      for (let i = 0; i < cols && pts.length < count; i++) {
+        const c = reverse ? cols - 1 - i : i;
         pts.push(clampPt(getColX(c), cy));
       }
     }

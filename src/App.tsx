@@ -106,7 +106,7 @@ export default function App() {
 
         <MobileToolsBar />
 
-        <main className="order-1 md:order-none phone-landscape:order-2 flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+        <main className="order-1 md:order-none phone-landscape:order-2 flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden phone-landscape:pr-[var(--safe-right)] phone-landscape:pb-[var(--safe-bottom)]">
           <ContextBar />
           <MapCanvas ref={canvasRef} />
         </main>
@@ -128,7 +128,7 @@ export default function App() {
 
       {/* Subtle Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-28 md:bottom-12 phone-landscape:bottom-4 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-medium px-3.5 py-2 rounded-lg shadow-lg pointer-events-none no-print">
+        <div className="fixed bottom-[calc(7rem+var(--safe-bottom))] md:bottom-12 phone-landscape:bottom-[calc(1rem+var(--safe-bottom))] left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-medium px-3.5 py-2 rounded-lg shadow-lg pointer-events-none no-print">
           {toastMessage}
         </div>
       )}

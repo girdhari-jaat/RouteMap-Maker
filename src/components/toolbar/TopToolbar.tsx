@@ -155,7 +155,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
     'flex items-center justify-center min-w-[34px] h-[34px] mobile-portrait:min-w-[30px] mobile-portrait:h-[30px] phone-landscape:min-w-[30px] phone-landscape:h-[30px] rounded-md bg-blue-50 text-blue-700 border border-blue-200 transition-colors cursor-pointer shrink-0';
 
   return (
-    <header className="min-h-12 phone-landscape:min-h-10 bg-white border-b border-slate-200 px-2 pt-[env(safe-area-inset-top,0px)] flex items-center justify-between gap-1.5 mobile-portrait:flex-wrap mobile-portrait:gap-x-1 mobile-portrait:gap-y-1 mobile-portrait:py-1 z-40 shrink-0 no-print">
+    <header className="min-h-12 phone-landscape:min-h-10 bg-white border-b border-slate-200 pl-[max(0.5rem,var(--safe-left))] pr-[max(0.5rem,var(--safe-right))] pt-[max(0.25rem,var(--safe-top))] pb-1 flex items-center justify-between gap-1.5 mobile-portrait:flex-wrap mobile-portrait:gap-x-1 mobile-portrait:gap-y-1 z-40 shrink-0 no-print">
       <input
         ref={importInputRef}
         type="file"

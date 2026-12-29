@@ -116,7 +116,7 @@ export const MobileToolsBar: React.FC = () => {
   return (
     <div
       ref={rootRef}
-      className="hidden compact-tools:flex order-2 md:order-none phone-landscape:order-1 flex-col phone-landscape:flex-row shrink-0 z-20 relative no-print bg-white border-t border-slate-200 phone-landscape:border-t-0 phone-landscape:border-r phone-landscape:h-full"
+      className="hidden compact-tools:flex order-2 md:order-none phone-landscape:order-1 flex-col phone-landscape:flex-row shrink-0 z-20 relative no-print bg-white border-t border-slate-200 phone-landscape:border-t-0 phone-landscape:border-r phone-landscape:h-full phone-landscape:pl-[var(--safe-left)] phone-landscape:pb-[var(--safe-bottom)]"
     >
       {/* Quick-picker tray: horizontal strip above bar in portrait, vertical drawer beside side bar in landscape */}
       {trayOpen && toolMode !== 'SELECT' && toolMode !== 'ERASE' && (
