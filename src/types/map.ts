@@ -15,6 +15,7 @@ export type LineKind =
   | 'team_boundary'
   | 'footprint'
   | 'arrow_line'
+  | 'double_arrow'
   | 'watercourse'
   | 'canal'
   | 'railway';
@@ -165,6 +166,7 @@ export type MapDirection = 'N' | 'E' | 'S' | 'W';
 export interface TemplateFields {
   uc: string;
   aic: string;
+  aicNo?: string;
   teamNo: string;
   dayNo: string;
   housesOverride: string; // empty = auto calculated from HouseObjects

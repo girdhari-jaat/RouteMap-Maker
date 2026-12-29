@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Circle as CircleIcon,
   Eraser,
@@ -20,7 +20,6 @@ import {
   SYMBOL_LIBRARY,
 } from '../../constants/template';
 import {
-  HouseNumberPosition,
   ShapeKind,
   ToolMode,
 } from '../../types/map';
@@ -38,7 +37,7 @@ interface ToolTab {
 
 const TOOL_TABS: ToolTab[] = [
   { mode: 'SELECT', label: 'Select', icon: <MousePointer2 className="w-[18px] h-[18px]" /> },
-  { mode: 'LINE', label: 'Road', icon: <Minus className="w-[18px] h-[18px] -rotate-12 stroke-[2.6]" /> },
+  { mode: 'LINE', label: 'Lines', icon: <Minus className="w-[18px] h-[18px] -rotate-12 stroke-[2.6]" /> },
   { mode: 'TEXT', label: 'Text', icon: <Type className="w-[18px] h-[18px]" /> },
   { mode: 'HOUSE', label: 'House', icon: <Home className="w-[18px] h-[18px]" /> },
   { mode: 'SYMBOL', label: 'Symbols', icon: <MapPin className="w-[18px] h-[18px]" /> },
@@ -56,6 +55,37 @@ const SHAPE_OPTIONS: Array<{ kind: ShapeKind; label: string; icon: React.ReactNo
 
 export const MobileToolsBar: React.FC = () => {
   const [trayOpen, setTrayOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!trayOpen) return;
+
+    const handleDocPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (rootRef.current && target && !rootRef.current.contains(target)) {
+        setTrayOpen(false);
+      }
+    };
+
+    const handleDocFocusIn = (e: FocusEvent) => {
+      const el = e.target as HTMLElement | null;
+      if (!el) return;
+      if (
+        (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') &&
+        rootRef.current &&
+        !rootRef.current.contains(el)
+      ) {
+        setTrayOpen(false);
+      }
+    };
+
+    document.addEventListener('pointerdown', handleDocPointerDown, true);
+    document.addEventListener('focusin', handleDocFocusIn, true);
+    return () => {
+      document.removeEventListener('pointerdown', handleDocPointerDown, true);
+      document.removeEventListener('focusin', handleDocFocusIn, true);
+    };
+  }, [trayOpen]);
 
   const project = useEditorStore((s) => s.project);
   const toolMode = useEditorStore((s) => s.toolMode);
@@ -91,75 +121,87 @@ export const MobileToolsBar: React.FC = () => {
   };
 
   return (
-    <div className="md:hidden shrink-0 z-20 relative no-print bg-white border-t border-slate-200">
-      {/* Compact quick-picker strip directly above the bottom map tools bar */}
+    <div
+      ref={rootRef}
+      className="hidden compact-tools:flex order-2 md:order-none phone-landscape:order-1 flex-col phone-landscape:flex-row shrink-0 z-20 relative no-print bg-white border-t border-slate-200 phone-landscape:border-t-0 phone-landscape:border-r phone-landscape:h-full"
+    >
+      {/* Quick-picker tray: horizontal strip above bar in portrait, vertical drawer beside side bar in landscape */}
       {trayOpen && toolMode !== 'SELECT' && toolMode !== 'ERASE' && (
-        <div className="border-b border-slate-200 bg-slate-50/95 px-2 py-2 flex items-center gap-2">
-          <div className="flex-1 min-w-0 overflow-x-auto editor-scroll flex items-center gap-1.5">
-            {toolMode === 'LINE' &&
-              LINE_ORDER.map((lk) => {
-                const p = LINE_PRESETS[lk];
-                const active = activeLineKind === lk;
-                return (
-                  <button
-                    key={lk}
-                    type="button"
-                    onClick={() => setActiveLineKind(lk)}
-                    className={`flex flex-col items-center justify-center px-2.5 py-1.5 rounded-lg border shrink-0 transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-blue-50 border-blue-600 text-blue-900 shadow-xs'
-                        : 'bg-white border-slate-200 text-slate-700'
-                    }`}
-                  >
-                    <LinePreviewSvg kind={lk} width={36} />
-                    <span className="text-[10px] font-semibold mt-0.5 whitespace-nowrap">
-                      {p.label.replace(' Boundary', '')}
-                    </span>
-                  </button>
-                );
-              })}
+        <div className="border-b border-slate-200 bg-slate-50/95 px-2 py-2 flex items-center gap-2 phone-landscape:absolute phone-landscape:left-full phone-landscape:top-0 phone-landscape:bottom-0 phone-landscape:z-30 phone-landscape:w-[156px] phone-landscape:flex-col phone-landscape:items-stretch phone-landscape:border-b-0 phone-landscape:border-r phone-landscape:shadow-xl">
+          <div className="flex-1 min-w-0 min-h-0 overflow-x-auto phone-landscape:overflow-x-hidden phone-landscape:overflow-y-auto editor-scroll flex items-center phone-landscape:flex-col phone-landscape:items-stretch gap-1.5">
+            {toolMode === 'LINE' && (
+              <div className="grid grid-rows-2 grid-flow-col auto-cols-[minmax(52px,auto)] gap-1 phone-landscape:grid-cols-2 phone-landscape:grid-rows-none phone-landscape:grid-flow-row phone-landscape:auto-cols-auto phone-landscape:w-full phone-landscape:gap-1.5">
+                {LINE_ORDER.map((lk) => {
+                  const p = LINE_PRESETS[lk];
+                  const active = activeLineKind === lk;
+                  return (
+                    <button
+                      key={lk}
+                      type="button"
+                      onClick={() => setActiveLineKind(lk)}
+                      className={`flex flex-col items-center justify-center px-2 py-1 phone-landscape:px-1 phone-landscape:py-1.5 rounded-lg border shrink-0 transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-blue-50 border-blue-600 text-blue-900 shadow-xs'
+                          : 'bg-white border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      <LinePreviewSvg kind={lk} width={30} />
+                      <span className="text-[9.5px] font-semibold mt-0.5 whitespace-nowrap phone-landscape:whitespace-normal phone-landscape:text-center phone-landscape:leading-tight">
+                        {p.label.replace(' Boundary', '')}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
-            {toolMode === 'SYMBOL' &&
-              SYMBOL_LIBRARY.map((sym) => {
-                const active = activeSymbolKind === sym.kind;
-                return (
-                  <button
-                    key={sym.kind}
-                    type="button"
-                    onClick={() => setActiveSymbolKind(sym.kind)}
-                    className={`flex flex-col items-center justify-center min-w-[54px] px-1.5 py-1 rounded-lg border shrink-0 transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-blue-50 border-blue-600 text-blue-900 shadow-xs'
-                        : 'bg-white border-slate-200 text-slate-700'
-                    }`}
-                  >
-                    <SymbolSvg kind={sym.kind} size={22} />
-                    <span className="text-[9.5px] font-medium mt-0.5 whitespace-nowrap max-w-[58px] truncate">
-                      {sym.label}
-                    </span>
-                  </button>
-                );
-              })}
+            {toolMode === 'SYMBOL' && (
+              <div className="grid grid-rows-2 grid-flow-col auto-cols-[minmax(54px,auto)] gap-1 phone-landscape:grid-cols-2 phone-landscape:grid-rows-none phone-landscape:grid-flow-row phone-landscape:auto-cols-auto phone-landscape:w-full phone-landscape:gap-1.5">
+                {SYMBOL_LIBRARY.map((sym) => {
+                  const active = activeSymbolKind === sym.kind;
+                  return (
+                    <button
+                      key={sym.kind}
+                      type="button"
+                      onClick={() => setActiveSymbolKind(sym.kind)}
+                      className={`flex flex-col items-center justify-center min-w-[54px] phone-landscape:min-w-0 px-1.5 py-1 rounded-lg border shrink-0 transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-blue-50 border-blue-600 text-blue-900 shadow-xs'
+                          : 'bg-white border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      <SymbolSvg kind={sym.kind} size={20} />
+                      <span className="text-[9.5px] font-medium mt-0.5 whitespace-nowrap max-w-[64px] phone-landscape:max-w-full truncate">
+                        {sym.label}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
-            {toolMode === 'SHAPE' &&
-              SHAPE_OPTIONS.map((sh) => {
-                const active = activeShapeKind === sh.kind;
-                return (
-                  <button
-                    key={sh.kind}
-                    type="button"
-                    onClick={() => setActiveShapeKind(sh.kind)}
-                    className={`flex items-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
-                      active
-                        ? 'bg-blue-700 border-blue-700 text-white'
-                        : 'bg-white border-slate-200 text-slate-700'
-                    }`}
-                  >
-                    {sh.icon}
-                    <span>{sh.label}</span>
-                  </button>
-                );
-              })}
+            {toolMode === 'SHAPE' && (
+              <div className="grid grid-cols-3 gap-1.5 w-full phone-landscape:grid-cols-2">
+                {SHAPE_OPTIONS.map((sh) => {
+                  const active = activeShapeKind === sh.kind;
+                  return (
+                    <button
+                      key={sh.kind}
+                      type="button"
+                      onClick={() => setActiveShapeKind(sh.kind)}
+                      className={`flex items-center justify-center gap-1.5 px-2.5 py-1.5 phone-landscape:px-1.5 phone-landscape:py-2 rounded-lg border text-xs font-semibold shrink-0 transition-colors cursor-pointer ${
+                        active
+                          ? 'bg-blue-700 border-blue-700 text-white'
+                          : 'bg-white border-slate-200 text-slate-700'
+                      }`}
+                    >
+                      {sh.icon}
+                      <span>{sh.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             {toolMode === 'HOUSE' && (
               <>
@@ -207,20 +249,6 @@ export const MobileToolsBar: React.FC = () => {
                 >
                   FootPrint: {smartFootprintOn ? 'ON' : 'OFF'}
                 </button>
-                {(['inside', 'bottom', 'top', 'right'] as HouseNumberPosition[]).map((pos) => (
-                  <button
-                    key={pos}
-                    type="button"
-                    onClick={() => updateHouseSettings({ numberPosition: pos })}
-                    className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold capitalize shrink-0 cursor-pointer ${
-                      activePage.houseSettings.numberPosition === pos
-                        ? 'bg-slate-800 border-slate-800 text-white'
-                        : 'bg-white border-slate-200 text-slate-600'
-                    }`}
-                  >
-                    {pos}
-                  </button>
-                ))}
               </>
             )}
 
@@ -289,20 +317,22 @@ export const MobileToolsBar: React.FC = () => {
                     +
                   </button>
                 </div>
-                {MAP_SWATCHES.slice(0, 6).map((hex) => (
-                  <button
-                    key={hex}
-                    type="button"
-                    onClick={() => updateTextSettings({ fill: hex })}
-                    className={`w-6 h-6 rounded-full border shrink-0 cursor-pointer ${
-                      textSettings.fill === hex
-                        ? 'border-blue-600 ring-2 ring-blue-200'
-                        : 'border-slate-300'
-                    }`}
-                    style={{ backgroundColor: hex }}
-                    aria-label={`Text color ${hex}`}
-                  />
-                ))}
+                <div className="contents phone-landscape:flex phone-landscape:flex-wrap phone-landscape:gap-1.5">
+                  {MAP_SWATCHES.slice(0, 6).map((hex) => (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() => updateTextSettings({ fill: hex })}
+                      className={`w-6 h-6 rounded-full border shrink-0 cursor-pointer ${
+                        textSettings.fill === hex
+                          ? 'border-blue-600 ring-2 ring-blue-200'
+                          : 'border-slate-300'
+                      }`}
+                      style={{ backgroundColor: hex }}
+                      aria-label={`Text color ${hex}`}
+                    />
+                  ))}
+                </div>
               </>
             )}
           </div>
@@ -310,7 +340,7 @@ export const MobileToolsBar: React.FC = () => {
           <button
             type="button"
             onClick={() => setTrayOpen(false)}
-            className="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-200 shrink-0 cursor-pointer"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-200 shrink-0 cursor-pointer phone-landscape:order-first phone-landscape:self-end"
             aria-label="Close options"
           >
             <X className="w-4 h-4" />
@@ -318,10 +348,10 @@ export const MobileToolsBar: React.FC = () => {
         </div>
       )}
 
-      {/* Primary 7-Tool Bottom Bar */}
+      {/* Primary 7-Tool Bar: Horizontal Grid at Bottom (Portrait) / Vertical Strip on Left Side (Landscape) */}
       <nav
         aria-label="Map tools"
-        className="grid grid-cols-7 h-[54px] bg-white"
+        className="grid grid-cols-7 h-[54px] phone-landscape:flex phone-landscape:flex-col phone-landscape:w-[54px] phone-landscape:h-full phone-landscape:overflow-y-auto phone-landscape:editor-scroll bg-white"
       >
         {TOOL_TABS.map((tab) => {
           const active = toolMode === tab.mode;
@@ -331,7 +361,7 @@ export const MobileToolsBar: React.FC = () => {
               key={tab.mode}
               type="button"
               onClick={() => handleTabClick(tab.mode)}
-              className={`relative flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer select-none ${
+              className={`relative flex flex-col items-center justify-center gap-0.5 phone-landscape:py-2 phone-landscape:min-h-[46px] phone-landscape:w-full phone-landscape:shrink-0 transition-colors cursor-pointer select-none ${
                 active
                   ? isErase
                     ? 'text-red-700 bg-red-50/80'
@@ -341,7 +371,7 @@ export const MobileToolsBar: React.FC = () => {
             >
               {active && (
                 <span
-                  className={`absolute top-0 left-1.5 right-1.5 h-0.5 rounded-b ${
+                  className={`absolute top-0 left-1.5 right-1.5 h-0.5 rounded-b phone-landscape:top-1.5 phone-landscape:bottom-1.5 phone-landscape:left-0 phone-landscape:right-auto phone-landscape:w-[3px] phone-landscape:h-auto phone-landscape:rounded-b-none phone-landscape:rounded-r ${
                     isErase ? 'bg-red-600' : 'bg-blue-700'
                   }`}
                 />

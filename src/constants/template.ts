@@ -84,6 +84,7 @@ export function getCompassOrientation(direction: MapDirection = 'N'): {
 export const DEFAULT_TEMPLATE_FIELDS: TemplateFields = {
   uc: '',
   aic: '',
+  aicNo: '',
   teamNo: '',
   dayNo: '1',
   housesOverride: '',
@@ -177,6 +178,16 @@ export const LINE_PRESETS: Record<LineKind, LinePreset> = {
     arrowStart: false,
     arrowEnd: true,
   },
+  double_arrow: {
+    kind: 'double_arrow',
+    label: 'Double Arrow',
+    stroke: '#1d56a8',
+    strokeWidth: 2.5,
+    lineStyle: 'solid',
+    dash: [],
+    arrowStart: false,
+    arrowEnd: true,
+  },
   watercourse: {
     kind: 'watercourse',
     label: 'Watercourse',
@@ -217,6 +228,7 @@ export const LINE_ORDER: LineKind[] = [
   'team_boundary',
   'footprint',
   'arrow_line',
+  'double_arrow',
   'watercourse',
   'canal',
   'railway',
@@ -271,7 +283,7 @@ export const SYMBOL_LIBRARY: SymbolMeta[] = [
   { kind: 'tree', label: 'Tree', defaultSize: 28 },
   { kind: 'tree_2', label: 'Tree 2', defaultSize: 50 },
   { kind: 'flower', label: 'Flower', defaultSize: 28 },
-  { kind: 'garden', label: 'Garden', defaultSize: 42, supportsLabel: true },
+  { kind: 'garden', label: 'Garden', defaultSize: 120, supportsLabel: true },
   { kind: 'hill', label: 'Hill', defaultSize: 72, supportsLabel: true },
   { kind: 'pond', label: 'Pond', defaultSize: 56, supportsLabel: true },
   { kind: 'water_tank', label: 'Water Tank', defaultSize: 28 },
@@ -279,7 +291,7 @@ export const SYMBOL_LIBRARY: SymbolMeta[] = [
   { kind: 'petrol_pump', label: 'Petrol Pump', defaultSize: 32, supportsLabel: true },
   { kind: 'tower', label: 'Tower', defaultSize: 50, supportsLabel: true },
   { kind: 'hotel', label: 'Hotel', defaultSize: 28, supportsLabel: true },
-  { kind: 'transit_point', label: 'Transit (T)', defaultSize: 28, supportsLabel: true },
+  { kind: 'transit_point', label: 'Team (T)', defaultSize: 34, supportsLabel: true },
   { kind: 'compass', label: 'Compass', defaultSize: 64 },
 ];
 

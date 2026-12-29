@@ -23,6 +23,7 @@ import { CompassGraphic, KonvaSymbolGraphic } from './KonvaSymbolNode';
 interface MasterTemplateLayerProps {
   fields: TemplateFields;
   autoHouseCount: number;
+  autoSchMCount: number;
   offsets?: Partial<TemplateOffsets>;
   unlocked: boolean;
   onEditField: (edit: ActiveTemplateEdit) => void;
@@ -34,6 +35,7 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
   ({
     fields,
     autoHouseCount,
+    autoSchMCount,
     offsets,
     unlocked,
     onEditField,
@@ -49,6 +51,16 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
       fields.housesOverride.trim() !== ''
         ? fields.housesOverride
         : String(autoHouseCount);
+    const displayedSchM =
+      fields.schM.trim() !== ''
+        ? fields.schM
+        : String(autoSchMCount);
+
+    const cleanAicNo = (fields.aicNo || '').trim().replace(/^[-:\s]+/, '');
+    const aicPrefix = cleanAicNo ? `AIC-${cleanAicNo}` : 'AIC';
+    const aicNameX = cleanAicNo
+      ? Math.min(92, 8 + 27 + cleanAicNo.length * 7.8 + 6)
+      : 42;
 
     const rowData: Array<{
       key: keyof TemplateFields;
@@ -57,7 +69,7 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
       placeholder?: string;
     }> = [
       { key: 'uc', label: 'U.C', value: fields.uc, placeholder: 'Union Council' },
-      { key: 'aic', label: 'AIC', value: fields.aic, placeholder: '' },
+      { key: 'aic', label: aicPrefix, value: fields.aic, placeholder: '' },
       { key: 'teamNo', label: 'Team No:', value: fields.teamNo, placeholder: '' },
       { key: 'dayNo', label: 'Day No:', value: fields.dayNo, placeholder: '' },
       {
@@ -66,7 +78,7 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
         value: displayedHouses,
         placeholder: '',
       },
-      { key: 'schM', label: 'Sch:/M #:', value: fields.schM, placeholder: '' },
+      { key: 'schM', label: 'Sch:/M #:', value: displayedSchM, placeholder: '' },
     ];
 
     const triggerEdit = (
@@ -193,7 +205,7 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
                     <Text
                       x={8}
                       y={ry}
-                      width={74}
+                      width={row.key === 'aic' ? aicNameX - 10 : 74}
                       height={rowHeight}
                       text={row.label}
                       fontSize={12.5}
@@ -204,15 +216,19 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
                       listening={false}
                     />
                     <Text
-                      x={78}
+                      x={row.key === 'aic' ? aicNameX : 78}
                       y={ry}
-                      width={INFO_PANEL_SIZE.width - 84}
+                      width={
+                        row.key === 'aic'
+                          ? INFO_PANEL_SIZE.width - aicNameX - 6
+                          : INFO_PANEL_SIZE.width - 84
+                      }
                       height={rowHeight}
                       text={row.value}
                       fontSize={12.5}
                       fontStyle="bold"
                       fontFamily={
-                        row.key === 'housesOverride'
+                        row.key === 'housesOverride' || row.key === 'schM'
                           ? 'IBM Plex Mono, monospace'
                           : 'DM Sans, Noto Sans Arabic, sans-serif'
                       }
@@ -530,23 +546,9 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
               verticalAlign="middle"
               listening={false}
             />
-            {/* Red-ringed 'U' indicator */}
+            {/* Red-ringed 'E' indicator */}
             <Group x={86} y={20}>
-              <Circle x={0} y={0} radius={12} fill="#ffffff" stroke={TEMPLATE_COLORS.endRed} strokeWidth={2.6} />
-              <Text
-                x={-10}
-                y={-8}
-                width={20}
-                height={16}
-                text="U"
-                fontSize={13.5}
-                fontStyle="bold"
-                fontFamily="DM Sans, sans-serif"
-                fill="#111827"
-                align="center"
-                verticalAlign="middle"
-                listening={false}
-              />
+              <KonvaSymbolGraphic kind="end_house" size={24} />
             </Group>
             <Rect
               x={102}

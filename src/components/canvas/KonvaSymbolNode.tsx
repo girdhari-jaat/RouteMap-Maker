@@ -8,6 +8,7 @@ interface KonvaSymbolGraphicProps {
   size: number;
   strokeColor?: string;
   fillColor?: string;
+  label?: string;
 }
 
 /**
@@ -15,7 +16,7 @@ interface KonvaSymbolGraphicProps {
  * Crisp at any zoom level and during 3x DPI PNG / PDF export with zero async image races.
  */
 export const KonvaSymbolGraphic: React.FC<KonvaSymbolGraphicProps> = React.memo(
-  ({ kind, size, strokeColor, fillColor }) => {
+  ({ kind, size, strokeColor, fillColor, label }) => {
     const scale = size / 32;
 
     return (
@@ -154,12 +155,12 @@ export const KonvaSymbolGraphic: React.FC<KonvaSymbolGraphicProps> = React.memo(
 
         {kind === 'school' && (
           <Group>
-            <Rect x={7} y={14} width={16} height={13} fill="#ffffff" stroke="#111827" strokeWidth={1.8} />
-            <Line points={[4, 15, 15, 6.8, 26, 15]} stroke="#111827" strokeWidth={2} lineJoin="round" />
+            <Rect x={3.6} y={14} width={22.4} height={13} fill="#ffffff" stroke="#111827" strokeWidth={1.8} />
+            <Line points={[0.8, 15, 14.8, 6.8, 28.8, 15]} stroke="#111827" strokeWidth={2} lineJoin="round" />
             <Text
-              x={7}
+              x={3.6}
               y={15}
-              width={16}
+              width={22.4}
               height={12}
               text="S"
               fontSize={11}
@@ -169,8 +170,8 @@ export const KonvaSymbolGraphic: React.FC<KonvaSymbolGraphicProps> = React.memo(
               align="center"
               verticalAlign="middle"
             />
-            <Line points={[25, 5.5, 25, 15]} stroke="#111827" strokeWidth={1.5} />
-            <Path data="M 25 5.5 L 30.8 7.8 L 25 10.2 Z" fill="#16803c" />
+            <Line points={[26.6, 5.5, 26.6, 15]} stroke="#111827" strokeWidth={1.5} />
+            <Path data="M 26.6 5.5 L 31.6 7.8 L 26.6 10.2 Z" fill="#16803c" />
           </Group>
         )}
 
@@ -223,27 +224,38 @@ export const KonvaSymbolGraphic: React.FC<KonvaSymbolGraphicProps> = React.memo(
         {kind === 'start_house' && (
           <Group>
             <Circle x={16} y={16} radius={13.5} fill="#1129c6" />
-            <Line
-              points={[8.5, 16, 21.5, 16]}
-              stroke="#ffffff"
-              strokeWidth={3}
-              lineCap="round"
-            />
-            <Line
-              points={[16.5, 10.5, 22, 16, 16.5, 21.5]}
-              stroke="#ffffff"
-              strokeWidth={3}
-              lineCap="round"
-              lineJoin="round"
+            <Text
+              x={2}
+              y={2}
+              width={28}
+              height={28}
+              text="S"
+              fontSize={17.5}
+              fontStyle="bold"
+              fontFamily="DM Sans, sans-serif"
+              fill="#ffffff"
+              align="center"
+              verticalAlign="middle"
             />
           </Group>
         )}
 
         {kind === 'end_house' && (
           <Group>
-            <Circle x={16} y={16} radius={13} fill="#ffffff" stroke="#7f4ca5" strokeWidth={2.5} />
-            <Circle x={16} y={16} radius={8} fill="#ffffff" stroke="#7f4ca5" strokeWidth={2} />
-            <Circle x={16} y={16} radius={3} fill="#7f4ca5" />
+            <Circle x={16} y={16} radius={13} fill="#ffffff" stroke="#dc1e1e" strokeWidth={2.6} />
+            <Text
+              x={2}
+              y={2}
+              width={28}
+              height={28}
+              text="E"
+              fontSize={16.5}
+              fontStyle="bold"
+              fontFamily="DM Sans, sans-serif"
+              fill="#dc1e1e"
+              align="center"
+              verticalAlign="middle"
+            />
           </Group>
         )}
 
@@ -376,19 +388,33 @@ export const KonvaSymbolGraphic: React.FC<KonvaSymbolGraphicProps> = React.memo(
           <Group>
             <Rect
               x={1.5}
-              y={5}
+              y={3}
               width={29}
-              height={21}
-              cornerRadius={6}
+              height={26}
+              cornerRadius={4.5}
               fill="#dcfce7"
-              stroke="#16a34a"
-              strokeWidth={1.6}
-              dash={[3, 2]}
+              stroke="#15803d"
+              strokeWidth={1.3}
+              dash={[2.6, 1.8]}
             />
-            <Circle x={9.5} y={15} radius={4.2} fill="#4ade80" stroke="#15803d" strokeWidth={1.2} />
-            <Circle x={16} y={11.5} radius={3.6} fill="#22c55e" stroke="#15803d" strokeWidth={1.2} />
-            <Circle x={22.5} y={15} radius={4.2} fill="#4ade80" stroke="#15803d" strokeWidth={1.2} />
-            <Circle x={16} y={19.5} radius={3.1} fill="#86efac" stroke="#15803d" strokeWidth={1.1} />
+            {/* Cross garden walking paths */}
+            <Rect x={2.2} y={14.5} width={27.6} height={3} fill="#fef3c7" stroke="#d6c297" strokeWidth={0.4} />
+            <Rect x={14.5} y={3.7} width={3} height={24.6} fill="#fef3c7" stroke="#d6c297" strokeWidth={0.4} />
+            {/* Central circular plaza & fountain */}
+            <Circle x={16} y={16} radius={4.5} fill="#fef3c7" stroke="#b8a57d" strokeWidth={0.6} />
+            <Circle x={16} y={16} radius={3.2} fill="#7dd3fc" stroke="#0284c7" strokeWidth={0.8} />
+            <Circle x={16} y={16} radius={1.2} fill="#ffffff" />
+            {/* Corner trees & flower beds */}
+            <Circle x={7.8} y={9.2} radius={3.3} fill="#22c55e" stroke="#15803d" strokeWidth={0.9} />
+            <Circle x={7.1} y={8.5} radius={1.3} fill="#86efac" />
+            <Circle x={24.2} y={9.2} radius={3.0} fill="#4ade80" stroke="#15803d" strokeWidth={0.9} />
+            <Circle x={23.4} y={8.5} radius={0.85} fill="#f43f5e" />
+            <Circle x={25.1} y={9.7} radius={0.85} fill="#f43f5e" />
+            <Circle x={7.8} y={22.8} radius={3.0} fill="#4ade80" stroke="#15803d" strokeWidth={0.9} />
+            <Circle x={7.0} y={22.2} radius={0.85} fill="#f59e0b" />
+            <Circle x={8.6} y={23.4} radius={0.85} fill="#f59e0b" />
+            <Circle x={24.2} y={22.8} radius={3.3} fill="#22c55e" stroke="#15803d" strokeWidth={0.9} />
+            <Circle x={23.5} y={22.1} radius={1.3} fill="#86efac" />
           </Group>
         )}
 
@@ -611,24 +637,30 @@ export const KonvaSymbolGraphic: React.FC<KonvaSymbolGraphicProps> = React.memo(
           </Group>
         )}
 
-        {kind === 'transit_point' && (
-          <Group>
-            <Circle x={16} y={16} radius={12.5} fill="#ffffff" stroke="#2dd4bf" strokeWidth={2.4} />
-            <Text
-              x={3.5}
-              y={5}
-              width={25}
-              height={22}
-              text="T"
-              fontSize={16}
-              fontStyle="bold"
-              fontFamily="DM Sans, sans-serif"
-              fill="#1d4ed8"
-              align="center"
-              verticalAlign="middle"
-            />
-          </Group>
-        )}
+        {kind === 'transit_point' && (() => {
+          const teamText = (label && label.trim()) || 'T';
+          const len = teamText.length;
+          const fontSize =
+            len <= 1 ? 15.5 : len === 2 ? 12.5 : len === 3 ? 10 : len === 4 ? 8.4 : 7.2;
+          return (
+            <Group>
+              <Circle x={16} y={16} radius={13.5} fill="#ffffff" stroke="#14b8a6" strokeWidth={2.4} />
+              <Text
+                x={2}
+                y={2}
+                width={28}
+                height={28}
+                text={teamText}
+                fontSize={fontSize}
+                fontStyle="bold"
+                fontFamily="DM Sans, sans-serif"
+                fill="#1d4ed8"
+                align="center"
+                verticalAlign="middle"
+              />
+            </Group>
+          );
+        })()}
 
         {kind === 'canal' && (
           <Group>

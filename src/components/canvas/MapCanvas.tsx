@@ -39,15 +39,27 @@ import {
   TemplateFields,
   TextObject,
 } from '../../types/map';
-import { isLinearSymbolLineKind } from '../../utils/linearSymbols';
+import {
+  computeDoubleArrowTracks,
+  computeStartChevronPoints,
+  isLinearSymbolLineKind,
+} from '../../utils/linearSymbols';
 import { LinearSymbolStroke } from './LinearSymbolStroke';
 import {
   getLayerGroupState,
   getObjectLayerGroup,
   getOrderedObjectsForPage,
 } from '../../constants/layers';
-import { countHouses, useEditorStore } from '../../store/useEditorStore';
+import {
+  countHouses,
+  countSchoolsAndMadarsas,
+  useEditorStore,
+} from '../../store/useEditorStore';
 import { generateId } from '../../utils/id';
+import {
+  applyCapitalizeWithCursor,
+  capitalizeTextWords,
+} from '../../utils/text';
 import { MasterTemplateLayer } from './MasterTemplateLayer';
 import { MapObjectNode } from './MapObjectNode';
 import { TraceImageNode } from './TraceImageNode';
@@ -68,10 +80,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const exportStageRef = useRef<Konva.Stage>(null);
   const trRef = useRef<Konva.Transformer>(null);
   const textInputRef = useRef<HTMLTextAreaElement>(null);
+  const symbolInputRef = useRef<HTMLInputElement>(null);
   const templateInputRef = useRef<HTMLInputElement>(null);
 
   const [viewportSize, setViewportSize] = useState({ width: 1000, height: 700 });
   const [exportPageState, setExportPageState] = useState<MapPage | null>(null);
+  const [editingSymbolId, setEditingSymbolId] = useState<string | null>(null);
 
   // Active continuous drawing states (local for zero-lag preview)
   const [drawingLinePoints, setDrawingLinePoints] = useState<number[]>([]);
@@ -154,6 +168,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   );
 
   const autoHouseCount = useMemo(() => countHouses(activePage), [activePage]);
+  const autoSchMCount = useMemo(
+    () => countSchoolsAndMadarsas(activePage),
+    [activePage]
+  );
 
   const snapValue = useCallback(
     (v: number) => (snapToGrid ? Math.round(v / GRID_SIZE) * GRID_SIZE : v),
@@ -174,6 +192,34 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       x: Math.max(DRAW_AREA.x + padX, Math.min(DRAW_MAX_X - padX, x)),
       y: Math.max(DRAW_AREA.y + padY, Math.min(DRAW_MAX_Y - padY, y)),
     }),
+    [DRAW_MAX_X, DRAW_MAX_Y]
+  );
+
+  const snapEndpointTo8Angles = useCallback(
+    (x0: number, y0: number, rawX: number, rawY: number) => {
+      const dx = rawX - x0;
+      const dy = rawY - y0;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 1) return { x: x0, y: y0 };
+      const step = Math.PI / 4;
+      const angle = Math.round(Math.atan2(dy, dx) / step) * step;
+      const rawCos = Math.cos(angle);
+      const rawSin = Math.sin(angle);
+      const ux = Math.abs(rawCos) < 1e-6 ? 0 : rawCos;
+      const uy = Math.abs(rawSin) < 1e-6 ? 0 : rawSin;
+
+      let maxT = dist;
+      if (ux > 0) maxT = Math.min(maxT, (DRAW_MAX_X - x0) / ux);
+      else if (ux < 0) maxT = Math.min(maxT, (DRAW_AREA.x - x0) / ux);
+      if (uy > 0) maxT = Math.min(maxT, (DRAW_MAX_Y - y0) / uy);
+      else if (uy < 0) maxT = Math.min(maxT, (DRAW_AREA.y - y0) / uy);
+
+      const t = Math.max(0, Math.min(dist, maxT));
+      return {
+        x: x0 + ux * t,
+        y: y0 + uy * t,
+      };
+    },
     [DRAW_MAX_X, DRAW_MAX_Y]
   );
 
@@ -321,6 +367,16 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       return () => window.clearTimeout(t);
     }
   }, [editingTemplateField]);
+
+  useEffect(() => {
+    if (editingSymbolId && symbolInputRef.current) {
+      const t = window.setTimeout(() => {
+        symbolInputRef.current?.focus();
+        symbolInputRef.current?.select();
+      }, 25);
+      return () => window.clearTimeout(t);
+    }
+  }, [editingSymbolId]);
 
   // Finish active line or polygon helper
   const finishActiveLine = useCallback(() => {
@@ -699,8 +755,15 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       if (editingTextId) {
         // Save current & close first if tapping empty
         const prev = activePage.objects.find((o) => o.id === editingTextId);
-        if (prev && prev.type === 'text' && !prev.text.trim()) {
-          deleteById(editingTextId);
+        if (prev && prev.type === 'text') {
+          if (!prev.text.trim()) {
+            deleteById(editingTextId);
+          } else {
+            const formatted = capitalizeTextWords(prev.text);
+            if (formatted !== prev.text) {
+              updateObject(prev.id, { text: formatted }, false);
+            }
+          }
         }
         setEditingTextId(null);
         return;
@@ -766,12 +829,19 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         locked: false,
       };
       addObject(sym, true);
+      if (sym.symbolKind === 'transit_point') {
+        setSelectedIds([sym.id]);
+        setEditingSymbolId(sym.id);
+      }
       return;
     }
 
     // ========== CONTINUOUS MULTI-POINT / FREEHAND ARROW LINE TOOL ==========
     if (toolMode === 'LINE') {
-      if (lineSettings.kind === 'arrow_line') {
+      if (
+        lineSettings.kind === 'arrow_line' ||
+        lineSettings.kind === 'double_arrow'
+      ) {
         const fp = clampToDrawArea(pt.x, pt.y);
         setFreehandPoints([fp.x, fp.y]);
         return;
@@ -885,6 +955,18 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     const clampedHover = clampToDrawArea(snapValue(pt.x), snapValue(pt.y));
 
     if (toolMode === 'LINE') {
+      if (lineSettings.kind === 'double_arrow' && freehandPoints) {
+        if ('touches' in e.evt) e.evt.preventDefault();
+        setFreehandPoints((prev) => {
+          if (!prev) return null;
+          const endPt = snapEndpointTo8Angles(prev[0], prev[1], pt.x, pt.y);
+          if (Math.hypot(endPt.x - prev[0], endPt.y - prev[1]) < 4) {
+            return [prev[0], prev[1]];
+          }
+          return [prev[0], prev[1], endPt.x, endPt.y];
+        });
+        return;
+      }
       if (lineSettings.kind === 'arrow_line' && freehandPoints) {
         if ('touches' in e.evt) e.evt.preventDefault();
         const fp = clampToDrawArea(pt.x, pt.y);
@@ -983,24 +1065,36 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     }
 
     if (freehandPoints) {
-      if (toolMode === 'LINE' && lineSettings.kind === 'arrow_line') {
-        if (freehandPoints.length >= 4) {
+      if (
+        toolMode === 'LINE' &&
+        (lineSettings.kind === 'arrow_line' ||
+          lineSettings.kind === 'double_arrow')
+      ) {
+        const isDouble = lineSettings.kind === 'double_arrow';
+        const minOk =
+          freehandPoints.length >= 4 &&
+          (!isDouble ||
+            Math.hypot(
+              freehandPoints[2] - freehandPoints[0],
+              freehandPoints[3] - freehandPoints[1]
+            ) >= 6);
+        if (minOk) {
           const x0 = freehandPoints[0];
           const y0 = freehandPoints[1];
           const rel = freehandPoints.map((v, idx) => (idx % 2 === 0 ? v - x0 : v - y0));
           const arrowLine: LineObject = {
             id: generateId('line'),
             type: 'line',
-            lineKind: 'arrow_line',
+            lineKind: lineSettings.kind,
             x: x0,
             y: y0,
             points: rel,
             stroke: lineSettings.stroke,
             strokeWidth: lineSettings.strokeWidth,
             lineStyle: lineSettings.lineStyle,
-            tension: lineSettings.tension || 0.3,
+            tension: isDouble ? 0 : lineSettings.tension || 0.3,
             arrowStart: lineSettings.arrowStart,
-            arrowEnd: true,
+            arrowEnd: lineSettings.arrowEnd,
             closed: false,
             rotation: 0,
             scaleX: 1,
@@ -1103,6 +1197,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       if (obj.type === 'text' && !obj.locked) {
         setSelectedIds([obj.id]);
         setEditingTextId(obj.id);
+      } else if (obj.type === 'symbol' && obj.symbolKind === 'transit_point' && !obj.locked) {
+        setSelectedIds([obj.id]);
+        setEditingSymbolId(obj.id);
       }
     },
     [toolMode, setSelectedIds, setEditingTextId]
@@ -1289,10 +1386,21 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     return obj && obj.type === 'text' ? obj : null;
   }, [editingTextId, activePage.objects]);
 
+  const editingTeamSymbolObj = useMemo(() => {
+    if (!editingSymbolId) return null;
+    const obj = activePage.objects.find((o) => o.id === editingSymbolId);
+    return obj && obj.type === 'symbol' && obj.symbolKind === 'transit_point' ? obj : null;
+  }, [editingSymbolId, activePage.objects]);
+
   const commitTextEdit = () => {
     if (!editingTextObj) return;
     if (!editingTextObj.text.trim()) {
       deleteById(editingTextObj.id);
+    } else {
+      const formatted = capitalizeTextWords(editingTextObj.text);
+      if (formatted !== editingTextObj.text) {
+        updateObject(editingTextObj.id, { text: formatted }, false);
+      }
     }
     setEditingTextId(null);
   };
@@ -1355,6 +1463,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
           <MasterTemplateLayer
             fields={activePage.fields}
             autoHouseCount={autoHouseCount}
+            autoSchMCount={autoSchMCount}
             offsets={activePage.templateOffsets}
             unlocked={templateUnlocked}
             onEditField={(edit) => {
@@ -1461,15 +1570,17 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                     opacity={0.9}
                     listening={false}
                   />
-                ) : lineSettings.arrowEnd || lineSettings.arrowStart ? (
+                ) : lineSettings.arrowEnd ? (
                   <Arrow
                     points={previewLinePoints}
                     stroke={lineSettings.stroke}
                     fill={lineSettings.stroke}
                     strokeWidth={lineSettings.strokeWidth}
                     dash={getDashArray(lineSettings.lineStyle, lineSettings.strokeWidth, lineSettings.kind)}
-                    pointerAtBeginning={lineSettings.arrowStart}
-                    pointerAtEnding={lineSettings.arrowEnd}
+                    pointerAtBeginning={false}
+                    pointerAtEnding
+                    pointerLength={Math.max(5.5, lineSettings.strokeWidth * 2.2)}
+                    pointerWidth={Math.max(5, lineSettings.strokeWidth * 1.85)}
                     tension={lineSettings.tension}
                     opacity={0.85}
                   />
@@ -1485,6 +1596,26 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                     opacity={0.85}
                   />
                 )}
+                {!isLinearSymbolLineKind(lineSettings.kind) &&
+                  lineSettings.kind !== 'double_arrow' &&
+                  lineSettings.arrowStart &&
+                  (() => {
+                    const chevron = computeStartChevronPoints(
+                      previewLinePoints,
+                      lineSettings.strokeWidth
+                    );
+                    return chevron ? (
+                      <Line
+                        points={chevron}
+                        stroke={lineSettings.stroke}
+                        strokeWidth={Math.max(1.8, lineSettings.strokeWidth * 0.9)}
+                        lineCap="round"
+                        lineJoin="round"
+                        opacity={0.85}
+                        listening={false}
+                      />
+                    ) : null;
+                  })()}
                 {drawingLinePoints.map((_, idx) =>
                   idx % 2 === 0 ? (
                     <Circle
@@ -1529,23 +1660,93 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
               </Group>
             )}
 
-            {/* Active Freehand Preview (Shape Freehand or Blue Arrow Line) */}
+            {/* Active Freehand Preview (Shape Freehand or Blue Arrow / Double Arrow Line) */}
             {freehandPoints && freehandPoints.length >= 4 && (
-              toolMode === 'LINE' && lineSettings.kind === 'arrow_line' ? (
-                <Arrow
-                  points={freehandPoints}
-                  stroke={lineSettings.stroke}
-                  fill={lineSettings.stroke}
-                  strokeWidth={lineSettings.strokeWidth}
-                  lineCap="round"
-                  lineJoin="round"
-                  tension={lineSettings.tension || 0.3}
-                  pointerAtBeginning={lineSettings.arrowStart}
-                  pointerAtEnding
-                  pointerLength={Math.max(8, lineSettings.strokeWidth * 3.2)}
-                  pointerWidth={Math.max(7, lineSettings.strokeWidth * 2.6)}
-                  listening={false}
-                />
+              toolMode === 'LINE' && lineSettings.kind === 'double_arrow' ? (
+                (() => {
+                  const tracks = computeDoubleArrowTracks(
+                    freehandPoints,
+                    lineSettings.strokeWidth
+                  );
+                  return (
+                    <Group listening={false}>
+                      <Arrow
+                        points={tracks.forward}
+                        stroke={lineSettings.stroke}
+                        fill={lineSettings.stroke}
+                        strokeWidth={lineSettings.strokeWidth}
+                        lineCap="round"
+                        lineJoin="round"
+                        tension={0}
+                        pointerAtBeginning={false}
+                        pointerAtEnding
+                        pointerLength={Math.max(5, lineSettings.strokeWidth * 2.0)}
+                        pointerWidth={Math.max(4.6, lineSettings.strokeWidth * 1.75)}
+                        listening={false}
+                      />
+                      <Arrow
+                        points={tracks.backward}
+                        stroke={lineSettings.stroke}
+                        fill={lineSettings.stroke}
+                        strokeWidth={lineSettings.strokeWidth}
+                        lineCap="round"
+                        lineJoin="round"
+                        tension={0}
+                        pointerAtBeginning={false}
+                        pointerAtEnding
+                        pointerLength={Math.max(5, lineSettings.strokeWidth * 2.0)}
+                        pointerWidth={Math.max(4.6, lineSettings.strokeWidth * 1.75)}
+                        listening={false}
+                      />
+                    </Group>
+                  );
+                })()
+              ) : toolMode === 'LINE' && lineSettings.kind === 'arrow_line' ? (
+                <Group listening={false}>
+                  {lineSettings.arrowEnd ? (
+                    <Arrow
+                      points={freehandPoints}
+                      stroke={lineSettings.stroke}
+                      fill={lineSettings.stroke}
+                      strokeWidth={lineSettings.strokeWidth}
+                      lineCap="round"
+                      lineJoin="round"
+                      tension={lineSettings.tension || 0.3}
+                      pointerAtBeginning={false}
+                      pointerAtEnding
+                      pointerLength={Math.max(5.5, lineSettings.strokeWidth * 2.2)}
+                      pointerWidth={Math.max(5, lineSettings.strokeWidth * 1.85)}
+                      listening={false}
+                    />
+                  ) : (
+                    <Line
+                      points={freehandPoints}
+                      stroke={lineSettings.stroke}
+                      strokeWidth={lineSettings.strokeWidth}
+                      lineCap="round"
+                      lineJoin="round"
+                      tension={lineSettings.tension || 0.3}
+                      listening={false}
+                    />
+                  )}
+                  {lineSettings.arrowStart &&
+                    (() => {
+                      const chevron = computeStartChevronPoints(
+                        freehandPoints,
+                        lineSettings.strokeWidth
+                      );
+                      return chevron ? (
+                        <Line
+                          points={chevron}
+                          stroke={lineSettings.stroke}
+                          strokeWidth={Math.max(1.8, lineSettings.strokeWidth * 0.9)}
+                          lineCap="round"
+                          lineJoin="round"
+                          listening={false}
+                        />
+                      ) : null;
+                    })()}
+                </Group>
               ) : (
                 <Line
                   points={freehandPoints}
@@ -1642,6 +1843,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
               <MasterTemplateLayer
                 fields={exportPageState.fields}
                 autoHouseCount={countHouses(exportPageState)}
+                autoSchMCount={countSchoolsAndMadarsas(exportPageState)}
                 offsets={exportPageState.templateOffsets}
                 unlocked={false}
                 onEditField={() => {}}
@@ -1716,29 +1918,37 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
 
       {/* Floating Finish / Cancel control while drawing multi-point line or polygon */}
       {(drawingLinePoints.length >= 2 || drawingPolygonPoints.length >= 2) && (
-        <div className="absolute bottom-16 md:bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 bg-slate-900 text-white px-3 py-1.5 rounded-lg shadow-lg text-xs font-medium no-print max-w-[92vw]">
-          <span>
+        <div className="absolute bottom-3 left-3 z-20 w-max max-w-[calc(100vw-176px)] flex items-center gap-1.5 bg-slate-900/95 backdrop-blur-sm text-white px-2.5 py-1.5 rounded-full shadow-lg text-xs font-medium whitespace-nowrap no-print">
+          <span className="sm:hidden tabular-nums font-semibold pl-0.5">
+            {drawingLinePoints.length >= 2
+              ? `${drawingLinePoints.length / 2} pts`
+              : `${drawingPolygonPoints.length / 2} pts`}
+          </span>
+          <span className="hidden sm:inline pl-0.5">
             {drawingLinePoints.length >= 2
               ? `Drawing line (${drawingLinePoints.length / 2} pts) · Double-tap to finish`
               : `Drawing polygon (${drawingPolygonPoints.length / 2} pts) · Double-tap to close`}
           </span>
           {(drawingLinePoints.length >= 4 || drawingPolygonPoints.length >= 6) && (
             <button
+              type="button"
               onClick={drawingLinePoints.length >= 2 ? finishActiveLine : finishActivePolygon}
-              className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500 text-white px-2.5 py-1 rounded text-xs font-semibold cursor-pointer"
+              className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer shrink-0"
             >
               <Check className="w-3.5 h-3.5" />
               Finish
             </button>
           )}
           <button
+            type="button"
             onClick={() => {
               setDrawingLinePoints([]);
               setDrawingPolygonPoints([]);
               setHoverPoint(null);
             }}
-            className="flex items-center gap-1 bg-slate-700 hover:bg-slate-600 text-white px-2 py-1 rounded text-xs cursor-pointer"
+            className="flex items-center justify-center bg-slate-700 hover:bg-slate-600 text-white w-6 h-6 rounded-full text-xs cursor-pointer shrink-0"
             title="Cancel"
+            aria-label="Cancel drawing"
           >
             <X className="w-3.5 h-3.5" />
           </button>
@@ -1757,25 +1967,53 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
           <textarea
             ref={textInputRef}
             dir={editingTextObj.direction}
+            autoCapitalize="words"
             value={editingTextObj.text}
             placeholder={
               editingTextObj.direction === 'rtl' ? 'یہاں لکھیں...' : 'Type text...'
             }
             onChange={(e) => {
-              const val = e.target.value;
-              const isUrdu = /[\u0600-\u06FF\u0750-\u077F]/.test(val);
-              updateObject(
-                editingTextObj.id,
-                {
-                  text: val,
-                  direction: isUrdu ? 'rtl' : editingTextObj.direction,
-                  fontFamily:
-                    isUrdu && !editingTextObj.fontFamily.includes('Urdu')
-                      ? '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif'
-                      : editingTextObj.fontFamily,
-                },
-                false
-              );
+              const target = e.currentTarget;
+              const rawVal = target.value;
+              const isComposing = (e.nativeEvent as InputEvent).isComposing;
+              const updateText = (val: string) => {
+                const isUrdu = /[\u0600-\u06FF\u0750-\u077F]/.test(val);
+                updateObject(
+                  editingTextObj.id,
+                  {
+                    text: val,
+                    direction: isUrdu ? 'rtl' : editingTextObj.direction,
+                    fontFamily:
+                      isUrdu && !editingTextObj.fontFamily.includes('Urdu')
+                        ? '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif'
+                        : editingTextObj.fontFamily,
+                  },
+                  false
+                );
+              };
+              if (isComposing) {
+                updateText(rawVal);
+              } else {
+                applyCapitalizeWithCursor(target, rawVal, updateText);
+              }
+            }}
+            onCompositionEnd={(e) => {
+              const target = e.currentTarget;
+              applyCapitalizeWithCursor(target, target.value, (val) => {
+                const isUrdu = /[\u0600-\u06FF\u0750-\u077F]/.test(val);
+                updateObject(
+                  editingTextObj.id,
+                  {
+                    text: val,
+                    direction: isUrdu ? 'rtl' : editingTextObj.direction,
+                    fontFamily:
+                      isUrdu && !editingTextObj.fontFamily.includes('Urdu')
+                        ? '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif'
+                        : editingTextObj.fontFamily,
+                  },
+                  false
+                );
+              });
             }}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
@@ -1826,6 +2064,69 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
               className="px-2.5 py-0.5 text-[11px] font-semibold bg-blue-600 text-white rounded shadow-sm hover:bg-blue-700 cursor-pointer"
             >
               Done
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Inline Team Number Editor Overlay for Team (T) Symbol */}
+      {editingTeamSymbolObj && (
+        <div
+          className="absolute z-30 no-print"
+          style={{
+            left: Math.max(
+              8,
+              Math.min(
+                editingTeamSymbolObj.x * zoom + panX - 75,
+                viewportSize.width - 210
+              )
+            ),
+            top: Math.max(8, editingTeamSymbolObj.y * zoom + panY + 22),
+          }}
+        >
+          <div className="flex items-center gap-1 bg-white border-2 border-teal-600 rounded-lg shadow-xl p-1">
+            <span className="text-[10px] font-bold text-teal-700 px-1 whitespace-nowrap">
+              Team #
+            </span>
+            <input
+              ref={symbolInputRef}
+              type="text"
+              autoCapitalize="words"
+              value={editingTeamSymbolObj.label || ''}
+              placeholder="T-1, T18"
+              onChange={(e) => {
+                const target = e.currentTarget;
+                if ((e.nativeEvent as InputEvent).isComposing) {
+                  updateObject(editingTeamSymbolObj.id, { label: target.value }, false);
+                } else {
+                  applyCapitalizeWithCursor(target, target.value, (val) =>
+                    updateObject(editingTeamSymbolObj.id, { label: val }, false)
+                  );
+                }
+              }}
+              onCompositionEnd={(e) => {
+                const target = e.currentTarget;
+                applyCapitalizeWithCursor(target, target.value, (val) =>
+                  updateObject(editingTeamSymbolObj.id, { label: val }, false)
+                );
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === 'Escape') {
+                  setEditingSymbolId(null);
+                }
+              }}
+              onBlur={() => setEditingSymbolId(null)}
+              className="w-24 px-2 py-1 text-xs font-bold text-blue-700 bg-slate-50 rounded outline-none border border-slate-200 focus:border-teal-600"
+            />
+            <button
+              type="button"
+              onMouseDown={(e) => {
+                e.preventDefault();
+                setEditingSymbolId(null);
+              }}
+              className="px-2 py-1 text-[11px] font-semibold bg-teal-600 text-white rounded hover:bg-teal-700 cursor-pointer"
+            >
+              OK
             </button>
           </div>
         </div>
@@ -1898,52 +2199,135 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
           style={{
             left: Math.max(
               8,
-              Math.min(editingTemplateField.rect.x * zoom + panX, viewportSize.width - 240)
+              Math.min(
+                editingTemplateField.rect.x * zoom + panX,
+                viewportSize.width - (editingTemplateField.field === 'aic' ? 280 : 240)
+              )
             ),
             top: Math.max(8, editingTemplateField.rect.y * zoom + panY),
           }}
         >
-          <div className="flex items-center gap-1 bg-white border-2 border-blue-700 rounded shadow-xl p-1">
-            <span className="text-[10px] font-semibold text-slate-500 px-1 whitespace-nowrap">
-              {editingTemplateField.label}
-            </span>
-            <input
-              ref={templateInputRef}
-              type="text"
-              value={activePage.fields[editingTemplateField.field as keyof TemplateFields] || ''}
-              placeholder={
-                editingTemplateField.field === 'housesOverride'
-                  ? `Auto (${autoHouseCount})`
-                  : 'Enter value'
+          <div
+            onBlur={(e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                setEditingTemplateField(null);
               }
-              onChange={(e) =>
-                updateTemplateField(
-                  editingTemplateField.field as keyof TemplateFields,
-                  e.target.value,
-                  editingTemplateField.field === 'villageName' ? 'page' : undefined
-                )
-              }
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === 'Escape') {
-                  setEditingTemplateField(null);
-                }
-              }}
-              onBlur={() => setEditingTemplateField(null)}
-              className="w-40 px-2 py-1 text-xs font-semibold text-slate-900 bg-slate-50 rounded outline-none border border-slate-200 focus:border-blue-500"
-            />
-            {editingTemplateField.field === 'housesOverride' &&
-              activePage.fields.housesOverride !== '' && (
-                <button
-                  onMouseDown={(e) => {
-                    e.preventDefault();
-                    updateTemplateField('housesOverride', '');
-                    setEditingTemplateField(null);
+            }}
+            className="flex items-center gap-1 bg-white border-2 border-blue-700 rounded shadow-xl p-1"
+          >
+            {editingTemplateField.field === 'aic' ? (
+              <>
+                <span className="text-[10px] font-semibold text-slate-500 pl-1 whitespace-nowrap">
+                  AIC-
+                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={activePage.fields.aicNo || ''}
+                  placeholder="2"
+                  onChange={(e) =>
+                    updateTemplateField(
+                      'aicNo',
+                      e.currentTarget.value.replace(/^[-:\s]+/, '')
+                    )
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === 'Escape') {
+                      setEditingTemplateField(null);
+                    }
                   }}
-                  className="px-1.5 py-1 text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-700 rounded cursor-pointer"
-                >
-                  Auto
-                </button>
-              )}
+                  className="w-10 px-1.5 py-1 text-xs font-semibold text-slate-900 bg-slate-50 rounded outline-none border border-slate-200 focus:border-blue-500 text-center"
+                />
+                <input
+                  ref={templateInputRef}
+                  type="text"
+                  autoCapitalize="words"
+                  value={activePage.fields.aic || ''}
+                  placeholder="Area In-Charge Name"
+                  onChange={(e) => {
+                    const target = e.currentTarget;
+                    if ((e.nativeEvent as InputEvent).isComposing) {
+                      updateTemplateField('aic', target.value);
+                    } else {
+                      applyCapitalizeWithCursor(target, target.value, (val) =>
+                        updateTemplateField('aic', val)
+                      );
+                    }
+                  }}
+                  onCompositionEnd={(e) => {
+                    const target = e.currentTarget;
+                    applyCapitalizeWithCursor(target, target.value, (val) =>
+                      updateTemplateField('aic', val)
+                    );
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === 'Escape') {
+                      setEditingTemplateField(null);
+                    }
+                  }}
+                  className="w-36 px-2 py-1 text-xs font-semibold text-slate-900 bg-slate-50 rounded outline-none border border-slate-200 focus:border-blue-500"
+                />
+              </>
+            ) : (
+              <>
+                <span className="text-[10px] font-semibold text-slate-500 px-1 whitespace-nowrap">
+                  {editingTemplateField.label}
+                </span>
+                <input
+                  ref={templateInputRef}
+                  type="text"
+                  autoCapitalize="words"
+                  value={
+                    activePage.fields[editingTemplateField.field as keyof TemplateFields] ||
+                    ''
+                  }
+                  placeholder={
+                    editingTemplateField.field === 'housesOverride'
+                      ? `Auto (${autoHouseCount})`
+                      : 'Enter value'
+                  }
+                  onChange={(e) => {
+                    const target = e.currentTarget;
+                    const field = editingTemplateField.field as keyof TemplateFields;
+                    const scope = field === 'villageName' ? 'page' : undefined;
+                    if ((e.nativeEvent as InputEvent).isComposing) {
+                      updateTemplateField(field, target.value, scope);
+                    } else {
+                      applyCapitalizeWithCursor(target, target.value, (val) =>
+                        updateTemplateField(field, val, scope)
+                      );
+                    }
+                  }}
+                  onCompositionEnd={(e) => {
+                    const target = e.currentTarget;
+                    const field = editingTemplateField.field as keyof TemplateFields;
+                    const scope = field === 'villageName' ? 'page' : undefined;
+                    applyCapitalizeWithCursor(target, target.value, (val) =>
+                      updateTemplateField(field, val, scope)
+                    );
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === 'Escape') {
+                      setEditingTemplateField(null);
+                    }
+                  }}
+                  className="w-40 px-2 py-1 text-xs font-semibold text-slate-900 bg-slate-50 rounded outline-none border border-slate-200 focus:border-blue-500"
+                />
+                {editingTemplateField.field === 'housesOverride' &&
+                  activePage.fields.housesOverride !== '' && (
+                    <button
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        updateTemplateField('housesOverride', '');
+                        setEditingTemplateField(null);
+                      }}
+                      className="px-1.5 py-1 text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-700 rounded cursor-pointer"
+                    >
+                      Auto
+                    </button>
+                  )}
+              </>
+            )}
           </div>
         </div>
       )}

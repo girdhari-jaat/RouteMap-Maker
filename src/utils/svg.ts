@@ -33,11 +33,13 @@ import {
   SymbolObject,
   TextObject,
 } from '../types/map';
-import { countHouses } from '../store/useEditorStore';
+import { countHouses, countSchoolsAndMadarsas } from '../store/useEditorStore';
 import { generateId } from './id';
 import {
+  computeDoubleArrowTracks,
   computeOffsetPolylines,
   computeRailwayTies,
+  computeStartChevronPoints,
   isLinearSymbolLineKind,
 } from './linearSymbols';
 
@@ -55,7 +57,8 @@ function escXml(str: string): string {
 function renderSymbolSvgBody(
   kind: SymbolKind,
   strokeColor?: string,
-  fillColor?: string
+  fillColor?: string,
+  symbolLabel?: string
 ): string {
   switch (kind) {
     case 'house_hold': {
@@ -125,11 +128,11 @@ function renderSymbolSvgBody(
         <line x1="9" y1="18" x2="23" y2="18" stroke="#dc2626" stroke-width="1.4"/>`;
     case 'school':
       return `
-        <rect x="7" y="14" width="16" height="13" fill="#ffffff" stroke="#111827" stroke-width="1.8"/>
-        <polyline points="4,15 15,6.8 26,15" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
-        <text x="15" y="24" text-anchor="middle" fill="#111827" font-size="11" font-weight="700" font-family="DM Sans, sans-serif">S</text>
-        <line x1="25" y1="5.5" x2="25" y2="15" stroke="#111827" stroke-width="1.5"/>
-        <path d="M 25 5.5 L 30.8 7.8 L 25 10.2 Z" fill="#16803c"/>`;
+        <rect x="3.6" y="14" width="22.4" height="13" fill="#ffffff" stroke="#111827" stroke-width="1.8"/>
+        <polyline points="0.8,15 14.8,6.8 28.8,15" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
+        <text x="14.8" y="24" text-anchor="middle" fill="#111827" font-size="11" font-weight="700" font-family="DM Sans, sans-serif">S</text>
+        <line x1="26.6" y1="5.5" x2="26.6" y2="15" stroke="#111827" stroke-width="1.5"/>
+        <path d="M 26.6 5.5 L 31.6 7.8 L 26.6 10.2 Z" fill="#16803c"/>`;
     case 'madarsa':
       return `
         <rect x="4.5" y="9.5" width="3.2" height="18.5" fill="#b8bcc2" stroke="#4b5563" stroke-width="0.9"/>
@@ -186,13 +189,11 @@ function renderSymbolSvgBody(
     case 'start_house':
       return `
         <circle cx="16" cy="16" r="13.5" fill="#1129c6"/>
-        <line x1="8.5" y1="16" x2="21.5" y2="16" stroke="#ffffff" stroke-width="3" stroke-linecap="round"/>
-        <polyline points="16.5,10.5 22,16 16.5,21.5" fill="none" stroke="#ffffff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+        <text x="16" y="16.8" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-size="17.5" font-weight="700" font-family="DM Sans, sans-serif">S</text>`;
     case 'end_house':
       return `
-        <circle cx="16" cy="16" r="13" fill="#ffffff" stroke="#7f4ca5" stroke-width="2.5"/>
-        <circle cx="16" cy="16" r="8" fill="#ffffff" stroke="#7f4ca5" stroke-width="2"/>
-        <circle cx="16" cy="16" r="3" fill="#7f4ca5"/>`;
+        <circle cx="16" cy="16" r="13" fill="#ffffff" stroke="#dc1e1e" stroke-width="2.6"/>
+        <text x="16" y="16.8" text-anchor="middle" dominant-baseline="central" fill="#dc1e1e" font-size="16.5" font-weight="700" font-family="DM Sans, sans-serif">E</text>`;
     case 'tree':
       return `
         <rect x="14.2" y="19" width="3.6" height="9.5" fill="#8b5a2b"/>
@@ -217,11 +218,22 @@ function renderSymbolSvgBody(
         <circle cx="16" cy="10.8" r="2" fill="#fde047" stroke="#ca8a04" stroke-width="0.5"/>`;
     case 'garden':
       return `
-        <rect x="1.5" y="5" width="29" height="21" rx="6" fill="#dcfce7" stroke="#16a34a" stroke-width="1.6" stroke-dasharray="3 2"/>
-        <circle cx="9.5" cy="15" r="4.2" fill="#4ade80" stroke="#15803d" stroke-width="1.2"/>
-        <circle cx="16" cy="11.5" r="3.6" fill="#22c55e" stroke="#15803d" stroke-width="1.2"/>
-        <circle cx="22.5" cy="15" r="4.2" fill="#4ade80" stroke="#15803d" stroke-width="1.2"/>
-        <circle cx="16" cy="19.5" r="3.1" fill="#86efac" stroke="#15803d" stroke-width="1.1"/>`;
+        <rect x="1.5" y="3" width="29" height="26" rx="4.5" fill="#dcfce7" stroke="#15803d" stroke-width="1.3" stroke-dasharray="2.6 1.8"/>
+        <rect x="2.2" y="14.5" width="27.6" height="3" fill="#fef3c7" stroke="#d6c297" stroke-width="0.4"/>
+        <rect x="14.5" y="3.7" width="3" height="24.6" fill="#fef3c7" stroke="#d6c297" stroke-width="0.4"/>
+        <circle cx="16" cy="16" r="4.5" fill="#fef3c7" stroke="#b8a57d" stroke-width="0.6"/>
+        <circle cx="16" cy="16" r="3.2" fill="#7dd3fc" stroke="#0284c7" stroke-width="0.8"/>
+        <circle cx="16" cy="16" r="1.2" fill="#ffffff"/>
+        <circle cx="7.8" cy="9.2" r="3.3" fill="#22c55e" stroke="#15803d" stroke-width="0.9"/>
+        <circle cx="7.1" cy="8.5" r="1.3" fill="#86efac"/>
+        <circle cx="24.2" cy="9.2" r="3.0" fill="#4ade80" stroke="#15803d" stroke-width="0.9"/>
+        <circle cx="23.4" cy="8.5" r="0.85" fill="#f43f5e"/>
+        <circle cx="25.1" cy="9.7" r="0.85" fill="#f43f5e"/>
+        <circle cx="7.8" cy="22.8" r="3.0" fill="#4ade80" stroke="#15803d" stroke-width="0.9"/>
+        <circle cx="7.0" cy="22.2" r="0.85" fill="#f59e0b"/>
+        <circle cx="8.6" cy="23.4" r="0.85" fill="#f59e0b"/>
+        <circle cx="24.2" cy="22.8" r="3.3" fill="#22c55e" stroke="#15803d" stroke-width="0.9"/>
+        <circle cx="23.5" cy="22.1" r="1.3" fill="#86efac"/>`;
     case 'hill':
       return `
         <path d="M 1.5 23.5 L 7.5 18 L 12 19.5 L 18.5 13.5 L 24 16.5 L 30.5 21.5 L 21.5 25 L 11 26 Z" fill="#eab36f" stroke="#7c4a1d" stroke-width="0.9" stroke-linejoin="round"/>
@@ -306,10 +318,15 @@ function renderSymbolSvgBody(
         <path d="M 9.2 11 L 20.4 11 L 20.4 17.5 C 20.4 20.2 18.2 21.8 14.8 21.8 C 11.4 21.8 9.2 20.2 9.2 17.5 Z" fill="#ffffff"/>
         <path d="M 20.2 12.6 L 22.8 12.6 C 24 12.6 24.4 13.4 24.4 14.8 C 24.4 16.2 24 17.1 22.8 17.1 L 20.2 17.1" fill="none" stroke="#ffffff" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
         <rect x="6.8" y="22.8" width="18.4" height="2.2" rx="1.1" fill="#ffffff"/>`;
-    case 'transit_point':
+    case 'transit_point': {
+      const teamText = (symbolLabel && symbolLabel.trim()) || 'T';
+      const len = teamText.length;
+      const fs =
+        len <= 1 ? 15.5 : len === 2 ? 12.5 : len === 3 ? 10 : len === 4 ? 8.4 : 7.2;
       return `
-        <circle cx="16" cy="16" r="12.5" fill="#ffffff" stroke="#2dd4bf" stroke-width="2.4"/>
-        <text x="16" y="21.8" text-anchor="middle" fill="#1d4ed8" font-size="16" font-weight="700" font-family="DM Sans, sans-serif">T</text>`;
+        <circle cx="16" cy="16" r="13.5" fill="#ffffff" stroke="#14b8a6" stroke-width="2.4"/>
+        <text x="16" y="16.5" text-anchor="middle" dominant-baseline="central" fill="#1d4ed8" font-size="${fs}" font-weight="700" font-family="DM Sans, sans-serif">${escXml(teamText)}</text>`;
+    }
     case 'canal':
       return `
         <path d="M 1 19 C 7 11 13 23 18 16 C 23 9 27 17 31 12" fill="none" stroke="#1d4ed8" stroke-width="7.8" stroke-linecap="round"/>
@@ -409,11 +426,12 @@ function renderObjectSvg(obj: MapObject, markerDefs: Map<string, string>): strin
   if (obj.type === 'symbol') {
     const s = obj as SymbolObject;
     const sc = s.size / 32;
-    const label = s.label?.trim()
-      ? `<text x="0" y="${s.size / 2 + (s.labelFontSize || 11) + 2}" text-anchor="middle" font-family="DM Sans, Noto Nastaliq Urdu, sans-serif" font-size="${s.labelFontSize || 11}" font-weight="700" fill="#111827">${escXml(s.label)}</text>`
-      : '';
+    const label =
+      s.symbolKind !== 'transit_point' && s.label?.trim()
+        ? `<text x="0" y="${s.size / 2 + (s.labelFontSize || 11) + 2}" text-anchor="middle" font-family="DM Sans, Noto Nastaliq Urdu, sans-serif" font-size="${s.labelFontSize || 11}" font-weight="700" fill="#111827">${escXml(s.label)}</text>`
+        : '';
     return `<g id="${escXml(obj.id)}" transform="${tf}"${op}>
-      <g transform="scale(${sc}) translate(-16,-16)">${renderSymbolSvgBody(s.symbolKind, s.color)}</g>
+      <g transform="scale(${sc}) translate(-16,-16)">${renderSymbolSvgBody(s.symbolKind, s.color, undefined, s.label)}</g>
       ${label}
     </g>`;
   }
@@ -501,15 +519,25 @@ function renderObjectSvg(obj: MapObject, markerDefs: Map<string, string>): strin
       if (!markerDefs.has(key)) {
         markerDefs.set(
           key,
-          `<marker id="${key}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M 0 1 L 10 5 L 0 9 z" fill="${escXml(color)}"/></marker>`
+          `<marker id="${key}" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="4.6" markerHeight="4.6" orient="auto-start-reverse"><path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill="${escXml(color)}"/></marker>`
         );
       }
       return key;
     };
-    const mStart = l.arrowStart ? ` marker-start="url(#${ensureArrowMarker(l.stroke)})"` : '';
+    if (l.lineKind === 'double_arrow') {
+      const markerAttr = ` marker-end="url(#${ensureArrowMarker(l.stroke)})"`;
+      const tracks = computeDoubleArrowTracks(l.points, l.strokeWidth);
+      return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><polyline points="${toPtsAttr(tracks.forward)}" fill="none" stroke="${escXml(l.stroke)}" stroke-width="${l.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}${markerAttr}/><polyline points="${toPtsAttr(tracks.backward)}" fill="none" stroke="${escXml(l.stroke)}" stroke-width="${l.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}${markerAttr}/></g>`;
+    }
     const mEnd = l.arrowEnd ? ` marker-end="url(#${ensureArrowMarker(l.stroke)})"` : '';
     const tag = l.closed ? 'polygon' : 'polyline';
-    return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><${tag} points="${ptsAttr}" fill="none" stroke="${escXml(l.stroke)}" stroke-width="${l.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}${mStart}${mEnd}/></g>`;
+    const startChevron = l.arrowStart
+      ? computeStartChevronPoints(l.points, l.strokeWidth)
+      : null;
+    const startChevronSvg = startChevron
+      ? `<polyline points="${toPtsAttr(startChevron)}" fill="none" stroke="${escXml(l.stroke)}" stroke-width="${Math.max(1.8, l.strokeWidth * 0.9)}" stroke-linecap="round" stroke-linejoin="round"/>`
+      : '';
+    return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><${tag} points="${ptsAttr}" fill="none" stroke="${escXml(l.stroke)}" stroke-width="${l.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}${mEnd}/>${startChevronSvg}</g>`;
   }
 
   if (obj.type === 'shape') {
@@ -547,14 +575,21 @@ function renderTemplateSvg(page: MapPage): string {
     page.fields.housesOverride.trim() !== ''
       ? page.fields.housesOverride
       : String(countHouses(page));
+  const schMText =
+    page.fields.schM.trim() !== ''
+      ? page.fields.schM
+      : String(countSchoolsAndMadarsas(page));
 
-  const infoRows = [
+  const cleanAicNo = (page.fields.aicNo || '').trim().replace(/^[-:\s]+/, '');
+  const aicPrefix = cleanAicNo ? `AIC-${cleanAicNo}` : 'AIC';
+
+  const infoRows: Array<{ label: string; value: string; isUc?: boolean; isAic?: boolean }> = [
     { label: page.fields.uc ? `U.C ${page.fields.uc}` : 'U.C:', value: '', isUc: true },
-    { label: 'AIC', value: page.fields.aic },
+    { label: aicPrefix, value: page.fields.aic, isAic: true },
     { label: 'Team No:', value: page.fields.teamNo },
     { label: 'Day No:', value: page.fields.dayNo },
     { label: 'Houses #:', value: housesText },
-    { label: 'Sch:/M #:', value: page.fields.schM },
+    { label: 'Sch:/M #:', value: schMText },
   ];
 
   const rowsMarkup = infoRows
@@ -562,6 +597,9 @@ function renderTemplateSvg(page: MapPage): string {
       const ry = 49 + i * 26;
       if (r.isUc) {
         return `<text x="8" y="${ry}" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="12.5" fill="${page.fields.uc ? TEMPLATE_COLORS.titleBlue : '#475569'}">${escXml(r.label)}</text>`;
+      }
+      if (r.isAic) {
+        return `<text x="8" y="${ry}" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="12.5"><tspan fill="#111827">${escXml(r.label)}</tspan>${r.value ? `&#160;&#160;<tspan font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">${escXml(r.value)}</tspan>` : ''}</text>`;
       }
       return `<text x="8" y="${ry}" font-family="DM Sans, sans-serif" font-size="12.5" fill="#111827">${escXml(r.label)}</text>
       <text x="78" y="${ry}" font-family="DM Sans, IBM Plex Mono, sans-serif" font-size="12.5" font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">${escXml(r.value)}</text>`;
@@ -641,8 +679,7 @@ function renderTemplateSvg(page: MapPage): string {
       </g>
       <g transform="translate(464,0)">
         <text x="0" y="25" font-family="DM Sans, sans-serif" font-size="13" font-weight="700" fill="#111827">End House</text>
-        <circle cx="86" cy="20" r="12" fill="#ffffff" stroke="${TEMPLATE_COLORS.endRed}" stroke-width="2.6"/>
-        <text x="86" y="24.5" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="13.5" font-weight="700" fill="#111827">U</text>
+        <g transform="translate(86,20) scale(${24 / 32}) translate(-16,-16)">${renderSymbolSvgBody('end_house')}</g>
         <rect x="102" y="7" width="128" height="26" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
         <text x="107" y="24" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="12" font-weight="700" fill="#dc1e1e">${escXml(page.fields.endHouseLabel)}</text>
       </g>
@@ -1019,7 +1056,7 @@ export function importSvgToPage(
         nextNumber: 1,
         size: 28,
         numberFontSize: 10,
-        numberPosition: 'bottom',
+        numberPosition: 'inside',
       },
       layerOrder: [...DEFAULT_LAYER_ORDER],
       objects,

@@ -97,22 +97,21 @@ export default function App() {
       />
 
       {/* Main Editor Body */}
-      <div className="flex-1 flex min-h-0 overflow-hidden relative no-print">
+      <div className="flex-1 flex flex-col md:flex-row phone-landscape:flex-row min-h-0 overflow-hidden relative no-print">
         <LeftSidebar
           mobileOpen={mobileSidebarOpen}
           onCloseMobile={() => setMobileSidebarOpen(false)}
         />
 
-        <main className="flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
+        <MobileToolsBar />
+
+        <main className="order-1 md:order-none phone-landscape:order-2 flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden">
           <ContextBar />
           <MapCanvas ref={canvasRef} />
         </main>
       </div>
 
-      {/* Mobile Bottom Map Tools Bar (above Pages bar) */}
-      <MobileToolsBar />
-
-      {/* Bottom Page Navigation Bar */}
+      {/* Bottom Page Navigation Bar (auto-hides in phone landscape) */}
       <PageBar />
 
       {/* Overlays */}
@@ -127,7 +126,7 @@ export default function App() {
 
       {/* Subtle Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-28 md:bottom-12 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-medium px-3.5 py-2 rounded-lg shadow-lg pointer-events-none no-print">
+        <div className="fixed bottom-28 md:bottom-12 phone-landscape:bottom-4 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-medium px-3.5 py-2 rounded-lg shadow-lg pointer-events-none no-print">
           {toastMessage}
         </div>
       )}

@@ -69,6 +69,7 @@ const SHARED_TEMPLATE_FIELDS = new Set<keyof TemplateFields>([
   'uc',
   'villageName',
   'aic',
+  'aicNo',
   'teamNo',
 ]);
 
@@ -115,6 +116,53 @@ export function countHouses(page: MapPage): number {
     if (obj.type === 'house') count += 1;
   }
   return count;
+}
+
+export function countSchoolsAndMadarsas(page: MapPage): number {
+  let count = 0;
+  for (const obj of page.objects) {
+    if (
+      obj.type === 'symbol' &&
+      (obj.symbolKind === 'school' || obj.symbolKind === 'madarsa')
+    ) {
+      count += 1;
+    }
+  }
+  return count;
+}
+
+function finalizeLastHouseOnTabLeave(page: MapPage): MapPage {
+  const houses: HouseObject[] = [];
+  for (const obj of page.objects) {
+    if (obj.type === 'house') houses.push(obj);
+  }
+  if (houses.length < 2) return page;
+
+  let lastHouse = houses[0];
+  for (let i = 1; i < houses.length; i += 1) {
+    if (houses[i].houseNumber >= lastHouse.houseNumber) {
+      lastHouse = houses[i];
+    }
+  }
+
+  let changed = false;
+  const nextObjects = page.objects.map((obj) => {
+    if (obj.type !== 'house') return obj;
+    if (obj.id === lastHouse.id) {
+      if (obj.status === 'normal') {
+        changed = true;
+        return { ...obj, status: 'end' as const };
+      }
+      return obj;
+    }
+    if (obj.status === 'end') {
+      changed = true;
+      return { ...obj, status: 'normal' as const };
+    }
+    return obj;
+  });
+
+  return changed ? { ...page, objects: nextObjects } : page;
 }
 
 interface HistoryBucket {
@@ -355,38 +403,82 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   clearToast: () => set({ toastMessage: null }),
 
   setToolMode: (mode) => {
-    set({
-      toolMode: mode,
-      editingTextId: null,
-      contextMenu: { visible: false, screenX: 0, screenY: 0, targetId: null },
+    set((s) => {
+      const leavingHouse = s.toolMode === 'HOUSE' && mode !== 'HOUSE';
+      return {
+        ...(leavingHouse
+          ? {
+              project: {
+                ...s.project,
+                pages: s.project.pages.map((p) =>
+                  p.id === s.project.activePageId ? finalizeLastHouseOnTabLeave(p) : p
+                ),
+              },
+            }
+          : {}),
+        toolMode: mode,
+        editingTextId: null,
+        contextMenu: { visible: false, screenX: 0, screenY: 0, targetId: null },
+      };
     });
   },
 
   setActiveLineKind: (kind) => {
     const preset = LINE_PRESETS[kind];
-    set({
-      toolMode: 'LINE',
-      activeLineKind: kind,
-      lineSettings: {
-        kind,
-        stroke: preset.stroke,
-        strokeWidth: preset.strokeWidth,
-        lineStyle: preset.lineStyle,
-        tension: kind === 'footprint' ? 0.15 : kind === 'arrow_line' ? 0.3 : 0,
-        arrowStart: preset.arrowStart,
-        arrowEnd: preset.arrowEnd,
-      },
-      editingTextId: null,
+    set((s) => {
+      const leavingHouse = s.toolMode === 'HOUSE';
+      return {
+        ...(leavingHouse
+          ? {
+              project: {
+                ...s.project,
+                pages: s.project.pages.map((p) =>
+                  p.id === s.project.activePageId ? finalizeLastHouseOnTabLeave(p) : p
+                ),
+              },
+            }
+          : {}),
+        toolMode: 'LINE',
+        activeLineKind: kind,
+        lineSettings: {
+          kind,
+          stroke: preset.stroke,
+          strokeWidth: preset.strokeWidth,
+          lineStyle: preset.lineStyle,
+          tension:
+            kind === 'footprint'
+              ? 0.15
+              : kind === 'arrow_line'
+                ? 0.3
+                : 0,
+          arrowStart: preset.arrowStart,
+          arrowEnd: preset.arrowEnd,
+        },
+        editingTextId: null,
+      };
     });
   },
 
   setActiveSymbolKind: (kind) => {
     const defaultSize = SYMBOL_LIBRARY.find((m) => m.kind === kind)?.defaultSize ?? 28;
-    set({
-      toolMode: 'SYMBOL',
-      activeSymbolKind: kind,
-      activeSymbolSize: defaultSize,
-      editingTextId: null,
+    set((s) => {
+      const leavingHouse = s.toolMode === 'HOUSE';
+      return {
+        ...(leavingHouse
+          ? {
+              project: {
+                ...s.project,
+                pages: s.project.pages.map((p) =>
+                  p.id === s.project.activePageId ? finalizeLastHouseOnTabLeave(p) : p
+                ),
+              },
+            }
+          : {}),
+        toolMode: 'SYMBOL',
+        activeSymbolKind: kind,
+        activeSymbolSize: defaultSize,
+        editingTextId: null,
+      };
     });
   },
 
@@ -400,11 +492,24 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         : kind === 'freehand'
           ? { fill: 'transparent', stroke: '#111827', strokeWidth: 2, opacity: 1 }
           : { fill: '#fef3c7', stroke: '#b87344', strokeWidth: 1.5, opacity: 0.6 };
-    set({
-      toolMode: 'SHAPE',
-      activeShapeKind: kind,
-      shapeSettings: { kind, ...defaults },
-      editingTextId: null,
+    set((s) => {
+      const leavingHouse = s.toolMode === 'HOUSE';
+      return {
+        ...(leavingHouse
+          ? {
+              project: {
+                ...s.project,
+                pages: s.project.pages.map((p) =>
+                  p.id === s.project.activePageId ? finalizeLastHouseOnTabLeave(p) : p
+                ),
+              },
+            }
+          : {}),
+        toolMode: 'SHAPE',
+        activeShapeKind: kind,
+        shapeSettings: { kind, ...defaults },
+        editingTextId: null,
+      };
     });
   },
 
@@ -550,6 +655,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         uc: basePage.fields.uc,
         villageName: basePage.fields.villageName,
         aic: basePage.fields.aic,
+        aicNo: basePage.fields.aicNo || '',
         teamNo: basePage.fields.teamNo,
       };
     }
@@ -757,7 +863,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       status: num === 1 ? 'start' : 'normal',
       size: page.houseSettings.size,
       numberFontSize: page.houseSettings.numberFontSize,
-      numberPosition: page.houseSettings.numberPosition,
+      numberPosition: 'inside',
       strokeColor: '#b87344',
       fillColor: '#fff8f1',
     };
@@ -766,9 +872,14 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         ...s.project,
         pages: s.project.pages.map((p) => {
           if (p.id !== s.project.activePageId) return p;
+          const cleanedObjects = p.objects.map((o) =>
+            o.type === 'house' && o.status === 'end'
+              ? { ...o, status: 'normal' as const }
+              : o
+          );
           const nextPage: MapPage = {
             ...p,
-            objects: [...p.objects, house],
+            objects: [...cleanedObjects, house],
             houseSettings: { ...p.houseSettings, nextNumber: num + 1 },
           };
           if (isSmartFootprintEnabled(nextPage)) {

@@ -142,14 +142,14 @@ export const SymbolSvg: React.FC<{ kind: SymbolKind; size?: number }> = ({
     case 'school':
       return (
         <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-          <path d="M4 15L15 7L26 15" stroke="#111827" strokeWidth="2" strokeLinejoin="round" />
-          <rect x="7" y="14" width="16" height="13" fill="#fff" stroke="#111827" strokeWidth="1.8" />
-          <text x="15" y="24" textAnchor="middle" fill="#111827" fontSize="11" fontWeight="700" fontFamily="DM Sans, sans-serif">
+          <path d="M0.8 15L14.8 7L28.8 15" stroke="#111827" strokeWidth="2" strokeLinejoin="round" />
+          <rect x="3.6" y="14" width="22.4" height="13" fill="#fff" stroke="#111827" strokeWidth="1.8" />
+          <text x="14.8" y="24" textAnchor="middle" fill="#111827" fontSize="11" fontWeight="700" fontFamily="DM Sans, sans-serif">
             S
           </text>
           {/* green flag */}
-          <line x1="25" y1="6" x2="25" y2="15" stroke="#111827" strokeWidth="1.5" />
-          <path d="M25 6L30.5 8L25 10.5Z" fill="#16803c" />
+          <line x1="26.6" y1="6" x2="26.6" y2="15" stroke="#111827" strokeWidth="1.5" />
+          <path d="M26.6 6L31.6 8L26.6 10.5Z" fill="#16803c" />
         </svg>
       );
 
@@ -201,22 +201,37 @@ export const SymbolSvg: React.FC<{ kind: SymbolKind; size?: number }> = ({
       return (
         <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
           <circle cx="16" cy="16" r="13.5" fill="#1129c6" />
-          <path
-            d="M8.5 16h12.5M16.5 10.5l5.5 5.5-5.5 5.5"
-            stroke="#fff"
-            strokeWidth="3"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
+          <text
+            x="16"
+            y="16.8"
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="#ffffff"
+            fontSize="17.5"
+            fontWeight="700"
+            fontFamily="DM Sans, sans-serif"
+          >
+            S
+          </text>
         </svg>
       );
 
     case 'end_house':
       return (
         <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-          <circle cx="16" cy="16" r="13" fill="#fff" stroke="#7f4ca5" strokeWidth="2.5" />
-          <circle cx="16" cy="16" r="8" fill="#fff" stroke="#7f4ca5" strokeWidth="2" />
-          <circle cx="16" cy="16" r="3" fill="#7f4ca5" />
+          <circle cx="16" cy="16" r="13" fill="#fff" stroke="#dc1e1e" strokeWidth="2.6" />
+          <text
+            x="16"
+            y="16.8"
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="#dc1e1e"
+            fontSize="16.5"
+            fontWeight="700"
+            fontFamily="DM Sans, sans-serif"
+          >
+            E
+          </text>
         </svg>
       );
 
@@ -312,22 +327,33 @@ export const SymbolSvg: React.FC<{ kind: SymbolKind; size?: number }> = ({
 
     case 'garden':
       return (
-        <svg width={size} height={size} viewBox="0 0 36 28" fill="none">
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
           <rect
-            x="2.5"
-            y="4"
-            width="31"
-            height="20"
-            rx="6"
+            x="1.5"
+            y="3"
+            width="29"
+            height="26"
+            rx="4.5"
             fill="#dcfce7"
-            stroke="#16a34a"
-            strokeWidth="1.6"
-            strokeDasharray="3 2"
+            stroke="#15803d"
+            strokeWidth="1.3"
+            strokeDasharray="2.6 1.8"
           />
-          <circle cx="11" cy="14" r="4.2" fill="#4ade80" stroke="#15803d" strokeWidth="1.2" />
-          <circle cx="18" cy="10.5" r="3.6" fill="#22c55e" stroke="#15803d" strokeWidth="1.2" />
-          <circle cx="25" cy="14" r="4.2" fill="#4ade80" stroke="#15803d" strokeWidth="1.2" />
-          <circle cx="18" cy="18.5" r="3.2" fill="#86efac" stroke="#15803d" strokeWidth="1.1" />
+          <rect x="2.2" y="14.5" width="27.6" height="3" fill="#fef3c7" stroke="#d6c297" strokeWidth="0.4" />
+          <rect x="14.5" y="3.7" width="3" height="24.6" fill="#fef3c7" stroke="#d6c297" strokeWidth="0.4" />
+          <circle cx="16" cy="16" r="4.5" fill="#fef3c7" stroke="#b8a57d" strokeWidth="0.6" />
+          <circle cx="16" cy="16" r="3.2" fill="#7dd3fc" stroke="#0284c7" strokeWidth="0.8" />
+          <circle cx="16" cy="16" r="1.2" fill="#ffffff" />
+          <circle cx="7.8" cy="9.2" r="3.3" fill="#22c55e" stroke="#15803d" strokeWidth="0.9" />
+          <circle cx="7.1" cy="8.5" r="1.3" fill="#86efac" />
+          <circle cx="24.2" cy="9.2" r="3.0" fill="#4ade80" stroke="#15803d" strokeWidth="0.9" />
+          <circle cx="23.4" cy="8.5" r="0.85" fill="#f43f5e" />
+          <circle cx="25.1" cy="9.7" r="0.85" fill="#f43f5e" />
+          <circle cx="7.8" cy="22.8" r="3.0" fill="#4ade80" stroke="#15803d" strokeWidth="0.9" />
+          <circle cx="7.0" cy="22.2" r="0.85" fill="#f59e0b" />
+          <circle cx="8.6" cy="23.4" r="0.85" fill="#f59e0b" />
+          <circle cx="24.2" cy="22.8" r="3.3" fill="#22c55e" stroke="#15803d" strokeWidth="0.9" />
+          <circle cx="23.5" cy="22.1" r="1.3" fill="#86efac" />
         </svg>
       );
 
@@ -474,13 +500,14 @@ export const SymbolSvg: React.FC<{ kind: SymbolKind; size?: number }> = ({
     case 'transit_point':
       return (
         <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
-          <circle cx="16" cy="16" r="12.5" fill="#ffffff" stroke="#2dd4bf" strokeWidth="2.4" />
+          <circle cx="16" cy="16" r="13.5" fill="#ffffff" stroke="#14b8a6" strokeWidth="2.4" />
           <text
             x="16"
-            y="21.8"
+            y="16.5"
             textAnchor="middle"
+            dominantBaseline="central"
             fill="#1d4ed8"
-            fontSize="16"
+            fontSize="15.5"
             fontWeight="700"
             fontFamily="DM Sans, sans-serif"
           >
@@ -584,21 +611,57 @@ export const LinePreviewSvg: React.FC<{ kind: LineKind; width?: number }> = ({
       </svg>
     );
   }
+  if (kind === 'double_arrow') {
+    const sw = Math.max(1.8, Math.min(3.5, p.strokeWidth * 0.9));
+    return (
+      <svg width={width} height={16} viewBox="0 0 48 16" fill="none">
+        <line
+          x1="8"
+          y1="4.8"
+          x2="40"
+          y2="4.8"
+          stroke={p.stroke}
+          strokeWidth={sw}
+          strokeLinecap="round"
+        />
+        <path d="M38.5 2.4L44.5 4.8L38.5 7.2Z" fill={p.stroke} />
+        <line
+          x1="8"
+          y1="11.2"
+          x2="40"
+          y2="11.2"
+          stroke={p.stroke}
+          strokeWidth={sw}
+          strokeLinecap="round"
+        />
+        <path d="M9.5 8.8L3.5 11.2L9.5 13.6Z" fill={p.stroke} />
+      </svg>
+    );
+  }
   const dashAttr = p.dash.length ? p.dash.join(' ') : undefined;
   const previewStrokeW = kind === 'uc_boundary' ? 4 : Math.min(7, p.strokeWidth);
   return (
     <svg width={width} height={16} viewBox="0 0 48 16" fill="none">
+      {p.arrowStart && (
+        <polyline
+          points="3,4.2 9,8 3,11.8"
+          stroke={p.stroke}
+          strokeWidth={Math.max(2, previewStrokeW * 0.9)}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
       <line
-        x1={kind === 'uc_boundary' ? '1' : '2'}
+        x1={p.arrowStart ? '9' : kind === 'uc_boundary' ? '1' : '2'}
         y1="8"
-        x2={p.arrowEnd ? '40' : kind === 'uc_boundary' ? '47' : '46'}
+        x2={p.arrowEnd ? '40.5' : kind === 'uc_boundary' ? '47' : '46'}
         y2="8"
         stroke={p.stroke}
         strokeWidth={previewStrokeW}
         strokeLinecap="round"
         strokeDasharray={dashAttr}
       />
-      {p.arrowEnd && <path d="M38 4L46 8L38 12Z" fill={p.stroke} />}
+      {p.arrowEnd && <path d="M39 4.8L45.5 8L39 11.2Z" fill={p.stroke} />}
     </svg>
   );
 };

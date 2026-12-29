@@ -1,5 +1,9 @@
 @import "tailwindcss";
 
+@custom-variant phone-landscape (@media (orientation: landscape) and (min-width: 520px) and (max-height: 600px));
+@custom-variant mobile-portrait (@media (max-width: 519px), (orientation: portrait) and (max-width: 767px));
+@custom-variant compact-tools (@media (max-width: 767px), (orientation: landscape) and (min-width: 520px) and (max-height: 600px) and (max-width: 1023px));
+
 @theme {
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-urdu: "Noto Nastaliq Urdu", "Noto Sans Arabic", serif;

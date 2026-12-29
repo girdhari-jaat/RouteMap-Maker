@@ -149,13 +149,13 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   };
 
   const iconBtn =
-    'flex items-center justify-center min-w-[34px] h-[34px] rounded-md text-slate-700 hover:bg-slate-100 active:bg-slate-200 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer shrink-0';
+    'flex items-center justify-center min-w-[34px] h-[34px] mobile-portrait:min-w-[30px] mobile-portrait:h-[30px] phone-landscape:min-w-[30px] phone-landscape:h-[30px] rounded-md text-slate-700 hover:bg-slate-100 active:bg-slate-200 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer shrink-0';
 
   const activeBtn =
-    'flex items-center justify-center min-w-[34px] h-[34px] rounded-md bg-blue-50 text-blue-700 border border-blue-200 transition-colors cursor-pointer shrink-0';
+    'flex items-center justify-center min-w-[34px] h-[34px] mobile-portrait:min-w-[30px] mobile-portrait:h-[30px] phone-landscape:min-w-[30px] phone-landscape:h-[30px] rounded-md bg-blue-50 text-blue-700 border border-blue-200 transition-colors cursor-pointer shrink-0';
 
   return (
-    <header className="min-h-12 bg-white border-b border-slate-200 px-2 pt-[env(safe-area-inset-top,0px)] flex items-center justify-between gap-1.5 z-40 shrink-0 no-print">
+    <header className="min-h-12 phone-landscape:min-h-10 bg-white border-b border-slate-200 px-2 pt-[env(safe-area-inset-top,0px)] flex items-center justify-between gap-1.5 mobile-portrait:flex-wrap mobile-portrait:gap-x-1 mobile-portrait:gap-y-1 mobile-portrait:py-1 z-40 shrink-0 no-print">
       <input
         ref={importInputRef}
         type="file"
@@ -171,8 +171,8 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         onChange={handleImportSvgFile}
       />
 
-      {/* Left: Mobile Sidebar Toggle + Brand + File Menu */}
-      <div className="flex items-center gap-1 min-w-0">
+      {/* Row 1 Left (Order 1): Mobile Sidebar Toggle + Brand + File Menu */}
+      <div className="order-1 flex items-center gap-1 min-w-0 shrink-0">
         <button
           onClick={onToggleMobileSidebar}
           className={`${iconBtn} lg:hidden`}
@@ -182,7 +182,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <Menu className="w-4 h-4" />
         </button>
 
-        <span className="hidden sm:inline-block text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 px-1.5">
+        <span className="hidden sm:inline-block mobile-portrait:inline-block text-xs sm:text-sm mobile-portrait:text-[11px] font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 px-1 sm:px-1.5 mobile-portrait:px-0.5">
           RouteMap Maker
         </span>
 
@@ -190,7 +190,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         <div className="relative" ref={fileMenuRef}>
           <button
             onClick={() => setFileMenuOpen((o) => !o)}
-            className="h-[34px] px-2.5 rounded-md text-xs font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1"
+            className="h-[34px] mobile-portrait:h-[28px] phone-landscape:h-[30px] px-2.5 mobile-portrait:px-1.5 rounded-md text-xs mobile-portrait:text-[11px] font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1"
           >
             <FileText className="w-3.5 h-3.5" />
             <span>File</span>
@@ -331,7 +331,10 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             </div>
           )}
         </div>
+      </div>
 
+      {/* Row 2 on Mobile Portrait / Middle on Landscape & Desktop (Order 2, Portrait Order 3) */}
+      <div className="order-2 mobile-portrait:order-3 mobile-portrait:basis-full mobile-portrait:border-t mobile-portrait:border-slate-100 mobile-portrait:pt-1 mobile-portrait:justify-between flex items-center gap-1 min-w-0">
         <div className="w-px h-5 bg-slate-200 mx-0.5 hidden sm:block" />
 
         {/* Undo / Redo */}
@@ -348,7 +351,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         <button
           onClick={duplicateSelected}
           disabled={selectedIds.length === 0}
-          className={`${iconBtn} hidden md:flex`}
+          className={`${iconBtn} hidden md:flex mobile-portrait:flex`}
           title="Duplicate (Ctrl+D)"
         >
           <Copy className="w-4 h-4" />
@@ -356,7 +359,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         <button
           onClick={deleteSelected}
           disabled={selectedIds.length === 0}
-          className={`${iconBtn} hidden md:flex`}
+          className={`${iconBtn} hidden md:flex mobile-portrait:flex`}
           title="Delete (Del)"
         >
           <Trash2 className="w-4 h-4" />
@@ -364,8 +367,8 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
 
         <div className="w-px h-5 bg-slate-200 mx-0.5 hidden sm:block" />
 
-        {/* Zoom Readout (desktop) */}
-        <span className="hidden sm:inline-block text-[11px] font-mono tabular-nums text-slate-600 w-10 text-center">
+        {/* Zoom Readout */}
+        <span className="hidden sm:inline-block mobile-portrait:inline-block text-[11px] font-mono tabular-nums text-slate-600 w-10 mobile-portrait:w-9 text-center">
           {Math.round(zoom * 100)}%
         </span>
 
@@ -391,7 +394,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           })()}
 
           {traceMenuOpen && (
-            <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-14 sm:top-10 sm:w-64 bg-white border border-slate-200 rounded-xl shadow-2xl p-3 z-50">
+            <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-14 mobile-portrait:top-[84px] sm:top-10 sm:w-64 bg-white border border-slate-200 rounded-xl shadow-2xl p-3 z-50">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold text-slate-900">
                   Background Trace
@@ -424,22 +427,22 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         {/* Grid & Snap */}
         <button
           onClick={toggleGrid}
-          className={`${showGrid ? activeBtn : iconBtn} hidden lg:flex`}
+          className={`${showGrid ? activeBtn : iconBtn} hidden lg:flex mobile-portrait:flex`}
           title="Grid ON/OFF"
         >
           <Grid3X3 className="w-4 h-4" />
         </button>
         <button
           onClick={toggleSnapToGrid}
-          className={`${snapToGrid ? activeBtn : iconBtn} hidden lg:flex`}
+          className={`${snapToGrid ? activeBtn : iconBtn} hidden lg:flex mobile-portrait:flex`}
           title="Snap to Grid"
         >
           <Magnet className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Right: Save, Export PNG, Export PDF, Print + Mobile Overflow */}
-      <div className="flex items-center gap-1 shrink-0">
+      {/* Row 1 Right (Order 3, Portrait Order 2): Save, Export PNG, Export PDF, Print + Mobile Overflow */}
+      <div className="order-3 mobile-portrait:order-2 ml-auto flex items-center gap-1 shrink-0">
         <PWAInstallButton variant="toolbar" />
 
         <button
@@ -465,7 +468,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         <button
           onClick={onExportPng}
           disabled={isExporting}
-          className="hidden md:flex items-center gap-1 h-[32px] px-2.5 rounded-md text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+          className="hidden md:flex mobile-portrait:flex items-center gap-1 h-[32px] mobile-portrait:h-[28px] px-2.5 mobile-portrait:px-1.5 rounded-md text-xs mobile-portrait:text-[11px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
           title="Export PNG"
         >
           <ImageIcon className="w-3.5 h-3.5" />
@@ -475,11 +478,12 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         <button
           onClick={onExportPdf}
           disabled={isExporting}
-          className="flex items-center gap-1 h-[32px] px-2.5 rounded-md text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+          className="flex items-center gap-1 h-[32px] mobile-portrait:h-[28px] px-2.5 mobile-portrait:px-2 rounded-md text-xs mobile-portrait:text-[11px] font-semibold text-white bg-blue-700 hover:bg-blue-800 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
           title="Export A4 Landscape PDF"
         >
           <Download className="w-3.5 h-3.5" />
-          {isExporting ? 'Exporting…' : 'PDF'}
+          <span className="mobile-portrait:hidden">{isExporting ? 'Exporting…' : 'PDF'}</span>
+          <span className="hidden mobile-portrait:inline">{isExporting ? 'Wait…' : 'PDF'}</span>
         </button>
 
         <button

@@ -2,7 +2,12 @@ import React from 'react';
 import { X } from 'lucide-react';
 import { DIRECTION_OPTIONS } from '../../constants/template';
 import { TemplateFields } from '../../types/map';
-import { countHouses, useEditorStore } from '../../store/useEditorStore';
+import {
+  countHouses,
+  countSchoolsAndMadarsas,
+  useEditorStore,
+} from '../../store/useEditorStore';
+import { applyCapitalizeWithCursor } from '../../utils/text';
 
 interface TemplateEditModalProps {
   open: boolean;
@@ -21,6 +26,7 @@ export const TemplateEditModal: React.FC<TemplateEditModalProps> = ({
   const page =
     project.pages.find((p) => p.id === project.activePageId) || project.pages[0];
   const autoCount = countHouses(page);
+  const autoSchMCount = countSchoolsAndMadarsas(page);
   const currentDirection = page.fields.direction || 'N';
 
   const fields: Array<{
@@ -31,7 +37,6 @@ export const TemplateEditModal: React.FC<TemplateEditModalProps> = ({
   }> = [
     { key: 'villageName', label: 'Village Name', placeholder: 'e.g. Kharoro Charan', shared: true },
     { key: 'uc', label: 'U.C (Union Council)', placeholder: 'e.g. Kharoro Charan', shared: true },
-    { key: 'aic', label: 'AIC', placeholder: 'Area In-Charge', shared: true },
     { key: 'teamNo', label: 'Team No', placeholder: 'e.g. 04', shared: true },
     { key: 'dayNo', label: 'Day No', placeholder: 'e.g. 1' },
     {
@@ -39,11 +44,61 @@ export const TemplateEditModal: React.FC<TemplateEditModalProps> = ({
       label: `Houses # (Auto: ${autoCount})`,
       placeholder: `Leave blank for auto (${autoCount})`,
     },
-    { key: 'schM', label: 'Sch:/M #', placeholder: 'Schools / Madaris' },
+    {
+      key: 'schM',
+      label: `Sch:/M # (Auto: ${autoSchMCount})`,
+      placeholder: `Leave blank for auto (${autoSchMCount})`,
+    },
     { key: 'firstHouseLabel', label: '1st House Label', placeholder: 'Starting house name' },
     { key: 'endHouseLabel', label: 'End House Label', placeholder: 'Ending house name' },
     { key: 'cvsLabel', label: 'CVS (Community Vaccine Site)', placeholder: 'CVS household name' },
   ];
+
+  const renderFieldInput = (f: (typeof fields)[number], extraClass = '') => (
+    <label
+      key={f.key}
+      className={`flex flex-col gap-1 ${
+        f.key === 'villageName' ||
+        f.key === 'firstHouseLabel' ||
+        f.key === 'endHouseLabel' ||
+        f.key === 'cvsLabel'
+          ? 'sm:col-span-2'
+          : ''
+      } ${extraClass}`}
+    >
+      <span className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
+        <span>{f.label}</span>
+        {f.shared && (
+          <span className="text-[10px] font-medium text-blue-600">All pages</span>
+        )}
+      </span>
+      <input
+        type="text"
+        autoCapitalize="words"
+        value={page.fields[f.key] || ''}
+        placeholder={f.placeholder}
+        onChange={(e) => {
+          const target = e.currentTarget;
+          const scope = f.shared ? 'all' : 'page';
+          if ((e.nativeEvent as InputEvent).isComposing) {
+            updateTemplateField(f.key, target.value, scope);
+          } else {
+            applyCapitalizeWithCursor(target, target.value, (val) =>
+              updateTemplateField(f.key, val, scope)
+            );
+          }
+        }}
+        onCompositionEnd={(e) => {
+          const target = e.currentTarget;
+          const scope = f.shared ? 'all' : 'page';
+          applyCapitalizeWithCursor(target, target.value, (val) =>
+            updateTemplateField(f.key, val, scope)
+          );
+        }}
+        className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-blue-600 text-slate-900"
+      />
+    </label>
+  );
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 p-4 no-print">
@@ -61,41 +116,62 @@ export const TemplateEditModal: React.FC<TemplateEditModalProps> = ({
         </div>
 
         <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[70vh] overflow-y-auto">
-          {fields.map((f) => (
-            <label
-              key={f.key}
-              className={`flex flex-col gap-1 ${
-                f.key === 'villageName' ||
-                f.key === 'firstHouseLabel' ||
-                f.key === 'endHouseLabel' ||
-                f.key === 'cvsLabel'
-                  ? 'sm:col-span-2'
-                  : ''
-              }`}
-            >
-              <span className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
-                <span>{f.label}</span>
-                {f.shared && (
-                  <span className="text-[10px] font-medium text-blue-600">
-                    All pages
-                  </span>
-                )}
-              </span>
+          {renderFieldInput(fields[0])}
+          {renderFieldInput(fields[1])}
+
+          {/* AIC Number + Area In-Charge Name on same row */}
+          <div className="flex flex-col gap-1 sm:col-span-2">
+            <span className="flex items-center justify-between gap-2 text-[11px] font-semibold text-slate-600">
+              <span>AIC (Number &amp; Area In-Charge Name)</span>
+              <span className="text-[10px] font-medium text-blue-600">All pages</span>
+            </span>
+            <div className="flex items-center gap-2">
+              <div className="flex items-center border border-slate-300 rounded-md overflow-hidden focus-within:border-blue-600 shrink-0 bg-white">
+                <span className="px-2 py-1.5 text-xs font-semibold text-slate-600 bg-slate-50 border-r border-slate-200 select-none">
+                  AIC-
+                </span>
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={page.fields.aicNo || ''}
+                  placeholder="2"
+                  onChange={(e) =>
+                    updateTemplateField(
+                      'aicNo',
+                      e.currentTarget.value.replace(/^[-:\s]+/, ''),
+                      'all'
+                    )
+                  }
+                  className="w-14 px-2 py-1.5 text-xs text-slate-900 font-semibold outline-none"
+                />
+              </div>
               <input
                 type="text"
-                value={page.fields[f.key] || ''}
-                placeholder={f.placeholder}
-                onChange={(e) =>
-                  updateTemplateField(
-                    f.key,
-                    e.target.value,
-                    f.shared ? 'all' : 'page'
-                  )
-                }
-                className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-blue-600 text-slate-900"
+                autoCapitalize="words"
+                value={page.fields.aic || ''}
+                placeholder="e.g. Girdhari Lal"
+                onChange={(e) => {
+                  const target = e.currentTarget;
+                  if ((e.nativeEvent as InputEvent).isComposing) {
+                    updateTemplateField('aic', target.value, 'all');
+                  } else {
+                    applyCapitalizeWithCursor(target, target.value, (val) =>
+                      updateTemplateField('aic', val, 'all')
+                    );
+                  }
+                }}
+                onCompositionEnd={(e) => {
+                  const target = e.currentTarget;
+                  applyCapitalizeWithCursor(target, target.value, (val) =>
+                    updateTemplateField('aic', val, 'all')
+                  );
+                }}
+                className="flex-1 min-w-0 px-2.5 py-1.5 text-xs border border-slate-300 rounded-md focus:outline-none focus:border-blue-600 text-slate-900"
               />
-            </label>
-          ))}
+            </div>
+          </div>
+
+          {fields.slice(2).map((f) => renderFieldInput(f))}
 
           <div className="flex flex-col gap-1 sm:col-span-2">
             <span className="text-[11px] font-semibold text-slate-600">

@@ -18,7 +18,11 @@ import {
   SymbolObject,
   TextObject,
 } from '../../types/map';
-import { isLinearSymbolLineKind } from '../../utils/linearSymbols';
+import {
+  computeDoubleArrowTracks,
+  computeStartChevronPoints,
+  isLinearSymbolLineKind,
+} from '../../utils/linearSymbols';
 import { getHouseStatusColors, KonvaSymbolGraphic } from './KonvaSymbolNode';
 import { LinearSymbolStroke } from './LinearSymbolStroke';
 
@@ -358,8 +362,9 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
             kind={s.symbolKind}
             size={s.size}
             strokeColor={s.color}
+            label={s.label}
           />
-          {hasLabel && (
+          {hasLabel && s.symbolKind !== 'transit_point' && (
             <Text
               x={-65}
               y={half + 2}
@@ -385,10 +390,24 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
       const l = obj as LineObject;
       const dash = getDashArray(l.lineStyle, l.strokeWidth, l.lineKind);
       const hitWidth = Math.max(16, l.strokeWidth + 10);
-      const showArrow = l.arrowStart || l.arrowEnd;
+      const isDoubleArrow = l.lineKind === 'double_arrow';
+      const showEndArrow = l.arrowEnd;
+      const startChevron =
+        !isDoubleArrow && l.arrowStart
+          ? computeStartChevronPoints(l.points, l.strokeWidth)
+          : null;
+      const doubleTracks = isDoubleArrow
+        ? computeDoubleArrowTracks(l.points, l.strokeWidth)
+        : null;
 
       const vertexHandles: React.ReactNode[] = [];
-      if (isSingleSelected && isSelectMode && !l.locked && l.lineKind !== 'arrow_line') {
+      if (
+        isSingleSelected &&
+        isSelectMode &&
+        !l.locked &&
+        l.lineKind !== 'arrow_line' &&
+        l.lineKind !== 'double_arrow'
+      ) {
         for (let i = 0; i < l.points.length; i += 2) {
           const vi = i / 2;
           vertexHandles.push(
@@ -427,7 +446,48 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
               tension={l.tension}
               hitStrokeWidth={hitWidth}
             />
-          ) : showArrow ? (
+          ) : doubleTracks ? (
+            <>
+              <Line
+                points={l.points}
+                stroke="transparent"
+                strokeWidth={doubleTracks.hitWidth}
+                hitStrokeWidth={hitWidth}
+                lineCap="round"
+                lineJoin="round"
+              />
+              <Arrow
+                points={doubleTracks.forward}
+                stroke={l.stroke}
+                fill={l.stroke}
+                strokeWidth={l.strokeWidth}
+                lineCap="round"
+                lineJoin="round"
+                dash={dash}
+                tension={l.tension}
+                pointerAtBeginning={false}
+                pointerAtEnding
+                pointerLength={Math.max(5, l.strokeWidth * 2.0)}
+                pointerWidth={Math.max(4.6, l.strokeWidth * 1.75)}
+                hitStrokeWidth={hitWidth}
+              />
+              <Arrow
+                points={doubleTracks.backward}
+                stroke={l.stroke}
+                fill={l.stroke}
+                strokeWidth={l.strokeWidth}
+                lineCap="round"
+                lineJoin="round"
+                dash={dash}
+                tension={l.tension}
+                pointerAtBeginning={false}
+                pointerAtEnding
+                pointerLength={Math.max(5, l.strokeWidth * 2.0)}
+                pointerWidth={Math.max(4.6, l.strokeWidth * 1.75)}
+                hitStrokeWidth={hitWidth}
+              />
+            </>
+          ) : showEndArrow ? (
             <Arrow
               points={l.points}
               stroke={l.stroke}
@@ -437,10 +497,10 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
               lineJoin="round"
               dash={dash}
               tension={l.tension}
-              pointerAtBeginning={l.arrowStart}
-              pointerAtEnding={l.arrowEnd}
-              pointerLength={Math.max(8, l.strokeWidth * 3.2)}
-              pointerWidth={Math.max(7, l.strokeWidth * 2.6)}
+              pointerAtBeginning={false}
+              pointerAtEnding
+              pointerLength={Math.max(5.5, l.strokeWidth * 2.2)}
+              pointerWidth={Math.max(5, l.strokeWidth * 1.85)}
               hitStrokeWidth={hitWidth}
             />
           ) : (
@@ -454,6 +514,16 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
               tension={l.tension}
               closed={l.closed}
               hitStrokeWidth={hitWidth}
+            />
+          )}
+          {!isLinearSymbolLineKind(l.lineKind) && startChevron && (
+            <Line
+              points={startChevron}
+              stroke={l.stroke}
+              strokeWidth={Math.max(1.8, l.strokeWidth * 0.9)}
+              lineCap="round"
+              lineJoin="round"
+              listening={false}
             />
           )}
           {isSelected && (

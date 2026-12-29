@@ -38,7 +38,6 @@ import {
   getPageLayerOrder,
 } from '../../constants/layers';
 import {
-  HouseNumberPosition,
   LayerGroupId,
   ShapeKind,
   ToolMode,
@@ -146,24 +145,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </span>
         </button>
 
-        {/* 1b. ERASER */}
-        <button
-          onClick={() => {
-            selectTool('ERASE');
-            onCloseMobile();
-          }}
-          className={`w-full flex items-center justify-between px-2.5 py-2 rounded-md text-xs font-medium cursor-pointer transition-colors ${
-            toolMode === 'ERASE'
-              ? 'bg-red-600 text-white shadow-sm'
-              : 'text-slate-700 hover:bg-red-50 hover:text-red-700'
-          }`}
-        >
-          <span className="flex items-center gap-2">
-            <Eraser className="w-4 h-4" />
-            <span>Eraser (Tap / Drag)</span>
-          </span>
-        </button>
-
         {/* 2. ROADS & LINES (Road, Street, Boundaries, FootPrint) */}
         <div className="border-t border-slate-100 pt-1">
           <button
@@ -207,9 +188,11 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 );
               })}
               <p className="text-[10px] text-slate-500 px-2 pt-1 leading-snug">
-                {activeLineKind === 'arrow_line'
-                  ? 'Drag freehand to draw blue arrow. Lift finger to finish.'
-                  : 'Tap points to draw. Double-tap or press Finish to end line.'}
+                {activeLineKind === 'double_arrow'
+                  ? 'Drag to draw straight Double Arrow (snaps to 8 angles: H, V, 45°).'
+                  : activeLineKind === 'arrow_line'
+                    ? 'Drag freehand to draw blue arrow. Lift finger to finish.'
+                    : 'Tap points to draw. Double-tap or press Finish to end line.'}
               </p>
             </div>
           )}
@@ -431,24 +414,6 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </div>
               </div>
 
-              <label className="flex flex-col gap-0.5">
-                <span className="text-[10px] text-slate-500">Number position</span>
-                <select
-                  value={activePage.houseSettings.numberPosition}
-                  onChange={(e) =>
-                    updateHouseSettings({
-                      numberPosition: e.target.value as HouseNumberPosition,
-                    })
-                  }
-                  className="px-1.5 py-1 border border-slate-200 rounded bg-white text-slate-900"
-                >
-                  <option value="bottom">Below house</option>
-                  <option value="inside">Inside house</option>
-                  <option value="top">Above house</option>
-                  <option value="right">Right side</option>
-                </select>
-              </label>
-
               <div className="pt-1 border-t border-slate-200/80 space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-[11px] font-semibold text-slate-800">
@@ -616,6 +581,26 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
               </label>
             </div>
           )}
+        </div>
+
+        {/* 6.2 ERASER (Below Shapes & Hills) */}
+        <div className="border-t border-slate-100 pt-1">
+          <button
+            onClick={() => {
+              selectTool('ERASE');
+              onCloseMobile();
+            }}
+            className={`w-full flex items-center justify-between px-2.5 py-2 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+              toolMode === 'ERASE'
+                ? 'bg-red-600 text-white shadow-sm'
+                : 'text-slate-700 hover:bg-red-50 hover:text-red-700'
+            }`}
+          >
+            <span className="flex items-center gap-2">
+              <Eraser className="w-4 h-4" />
+              <span>Eraser (Tap / Drag)</span>
+            </span>
+          </button>
         </div>
 
         {/* 6.5 BACKGROUND TRACE IMAGE (Hidden automatically on export) */}
