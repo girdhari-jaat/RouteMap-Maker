@@ -38,11 +38,13 @@ export default function App() {
       const dataUrl = await canvasRef.current.exportPageDataUrl(activePage, 2.5);
       if (dataUrl) {
         const label = activePage.fields.villageName || activePage.name || 'routemap';
-        await downloadPng(dataUrl, label);
-        showToast('PNG exported');
+        const res = await downloadPng(dataUrl, label);
+        showToast(res.message);
       } else {
         showToast('Could not export PNG');
       }
+    } catch {
+      showToast('Could not export PNG');
     } finally {
       setIsExporting(false);
     }
@@ -52,10 +54,12 @@ export default function App() {
     if (!canvasRef.current || isExporting) return;
     setIsExporting(true);
     try {
-      const ok = await exportProjectToPdf(project, (page, ratio) =>
+      const res = await exportProjectToPdf(project, (page, ratio) =>
         canvasRef.current!.exportPageDataUrl(page, ratio)
       );
-      showToast(ok ? `Exported ${project.pages.length}-page PDF` : 'Could not export PDF');
+      showToast(res.message);
+    } catch {
+      showToast('Could not export PDF');
     } finally {
       setIsExporting(false);
     }

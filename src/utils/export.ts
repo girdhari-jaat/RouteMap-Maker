@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import { MapPage, RouteMapProject } from '../types/map';
+import { saveFileUniversal, SaveFileResult, sanitizeFilename } from './nativeSave';
 
 export async function waitForFonts(): Promise<void> {
   if ('fonts' in document) {
@@ -14,20 +15,21 @@ export async function waitForFonts(): Promise<void> {
 export async function downloadPng(
   dataUrl: string,
   filename: string
-): Promise<void> {
-  const safe = filename.trim().replace(/[^a-zA-Z0-9_-]+/g, '_').toLowerCase() || 'routemap';
-  const a = document.createElement('a');
-  a.href = dataUrl;
-  a.download = `${safe}.png`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
+): Promise<SaveFileResult> {
+  const safe = sanitizeFilename(filename);
+  return saveFileUniversal({
+    filename: `${safe}.png`,
+    data: dataUrl,
+    mimeType: 'image/png',
+    encoding: 'base64',
+    title: `${safe}.png`,
+  });
 }
 
 export async function exportProjectToPdf(
   project: RouteMapProject,
   renderPage: (page: MapPage, pixelRatio: number) => Promise<string | null>
-): Promise<boolean> {
+): Promise<SaveFileResult> {
   await waitForFonts();
   const pdf = new jsPDF({
     orientation: 'landscape',
@@ -48,10 +50,20 @@ export async function exportProjectToPdf(
     added += 1;
   }
 
-  if (added === 0) return false;
+  if (added === 0) {
+    return { saved: false, message: 'Could not export PDF' };
+  }
 
   const firstVillage = project.pages[0]?.fields.villageName || project.title || 'routemap';
-  const safe = firstVillage.trim().replace(/[^a-zA-Z0-9_-]+/g, '_').toLowerCase() || 'routemap';
-  pdf.save(`${safe}-a4-route-map.pdf`);
-  return true;
+  const safe = sanitizeFilename(firstVillage);
+  const filename = `${safe}-a4-route-map.pdf`;
+  const dataUri = pdf.output('datauristring');
+
+  return saveFileUniversal({
+    filename,
+    data: dataUri,
+    mimeType: 'application/pdf',
+    encoding: 'base64',
+    title: filename,
+  });
 }

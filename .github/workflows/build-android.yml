@@ -51,6 +51,10 @@ jobs:
             npx cap add android
           fi
           npx cap sync android
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if [ -f "$MANIFEST" ]; then
+            python3 -c 'from pathlib import Path; p=Path("android/app/src/main/AndroidManifest.xml"); xml=p.read_text(); xml=xml.replace("<application","<application android:requestLegacyExternalStorage=\"true\"",1) if "android:requestLegacyExternalStorage" not in xml else xml; xml=xml.replace("</manifest>","    <uses-permission android:name=\"android.permission.READ_EXTERNAL_STORAGE\" android:maxSdkVersion=\"32\" />\n</manifest>",1) if "android.permission.READ_EXTERNAL_STORAGE" not in xml else xml; xml=xml.replace("</manifest>","    <uses-permission android:name=\"android.permission.WRITE_EXTERNAL_STORAGE\" android:maxSdkVersion=\"29\" />\n</manifest>",1) if "android.permission.WRITE_EXTERNAL_STORAGE" not in xml else xml; p.write_text(xml)'
+          fi
 
       - name: Build Android Debug APK
         working-directory: android

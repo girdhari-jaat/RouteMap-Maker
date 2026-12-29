@@ -1,5 +1,6 @@
 import { openDB, IDBPDatabase } from 'idb';
 import { RouteMapProject } from '../types/map';
+import { saveFileUniversal, SaveFileResult, sanitizeFilename } from './nativeSave';
 
 const DB_NAME = 'routemap_maker_db';
 const DB_VERSION = 1;
@@ -63,20 +64,16 @@ export function validateProject(data: unknown): data is RouteMapProject {
   return true;
 }
 
-export function downloadProjectJson(project: RouteMapProject): void {
-  const safeName = (project.title || 'routemap-project')
-    .trim()
-    .replace(/[^a-zA-Z0-9_-]+/g, '_')
-    .toLowerCase();
-  const blob = new Blob([JSON.stringify(project, null, 2)], {
-    type: 'application/json',
+export async function downloadProjectJson(
+  project: RouteMapProject
+): Promise<SaveFileResult> {
+  const safeName = sanitizeFilename(project.title || 'routemap-project', 'routemap-project');
+  const filename = `${safeName}.routemap.json`;
+  return saveFileUniversal({
+    filename,
+    data: JSON.stringify(project, null, 2),
+    mimeType: 'application/json',
+    encoding: 'utf8',
+    title: filename,
   });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${safeName}.routemap.json`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
 }

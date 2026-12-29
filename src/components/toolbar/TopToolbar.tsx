@@ -139,13 +139,13 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
     reader.readAsText(file);
   };
 
-  const handleExportSvg = () => {
+  const handleExportSvg = async () => {
     const activePage =
       project.pages.find((p) => p.id === project.activePageId) || project.pages[0];
     const markup = exportPageToSvg(activePage);
     const label = activePage.fields.villageName || activePage.name || 'routemap';
-    downloadSvg(markup, label);
-    showToast('SVG exported (100% vector)');
+    const res = await downloadSvg(markup, label);
+    showToast(res.message);
   };
 
   const iconBtn =
@@ -267,9 +267,10 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
                 Import Project (JSON)
               </button>
               <button
-                onClick={() => {
+                onClick={async () => {
                   setFileMenuOpen(false);
-                  downloadProjectJson(project);
+                  const res = await downloadProjectJson(project);
+                  showToast(res.message);
                 }}
                 className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
               >

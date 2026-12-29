@@ -1,3 +1,4 @@
+import { saveFileUniversal, SaveFileResult, sanitizeFilename } from './nativeSave';
 import {
   DEFAULT_LAYER_ORDER,
   LAYER_GROUP_META,
@@ -711,17 +712,19 @@ export function exportPageToSvg(page: MapPage): string {
 </svg>`;
 }
 
-export function downloadSvg(svgMarkup: string, filename: string): void {
-  const safe = filename.trim().replace(/[^a-zA-Z0-9_-]+/g, '_').toLowerCase() || 'routemap';
-  const blob = new Blob([svgMarkup], { type: 'image/svg+xml;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `${safe}.svg`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+export async function downloadSvg(
+  svgMarkup: string,
+  filename: string
+): Promise<SaveFileResult> {
+  const safe = sanitizeFilename(filename);
+  const fullName = `${safe}.svg`;
+  return saveFileUniversal({
+    filename: fullName,
+    data: svgMarkup,
+    mimeType: 'image/svg+xml',
+    encoding: 'utf8',
+    title: fullName,
+  });
 }
 
 function parsePointsList(attr: string | null): number[] {
