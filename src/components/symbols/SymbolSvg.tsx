@@ -544,16 +544,57 @@ export const LinePreviewSvg: React.FC<{ kind: LineKind; width?: number }> = ({
       </svg>
     );
   }
+  if (kind === 'street') {
+    return (
+      <svg width={width} height={16} viewBox="0 0 48 16" fill="none">
+        <line x1="2" y1="8" x2="46" y2="8" stroke="#ea580c" strokeWidth="8" strokeLinecap="round" />
+        <line x1="2" y1="8" x2="46" y2="8" stroke="#fde047" strokeWidth="5.6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (kind === 'watercourse') {
+    return (
+      <svg width={width} height={16} viewBox="0 0 48 16" fill="none">
+        <rect x="1" y="3" width="46" height="10" rx="2" fill="#8c6239" />
+        <rect x="1" y="5" width="46" height="6" fill="#67e8f9" />
+        <line x1="2" y1="8" x2="46" y2="8" stroke="#ecfeff" strokeWidth="1.1" strokeDasharray="5 5" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (kind === 'canal') {
+    return (
+      <svg width={width} height={16} viewBox="0 0 48 16" fill="none">
+        <rect x="1" y="3" width="46" height="10" rx="4" fill="#1d4ed8" />
+        <rect x="2" y="5" width="44" height="6" rx="3" fill="#93c5fd" />
+        <line x1="4" y1="8" x2="44" y2="8" stroke="#eff6ff" strokeWidth="1.1" strokeDasharray="7 6" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  if (kind === 'railway') {
+    return (
+      <svg width={width} height={16} viewBox="0 0 48 16" fill="none">
+        <line x1="5" y1="2.5" x2="5" y2="13.5" stroke="#111827" strokeWidth="1.3" strokeLinecap="round" />
+        <line x1="12" y1="2.5" x2="12" y2="13.5" stroke="#111827" strokeWidth="1.3" strokeLinecap="round" />
+        <line x1="19" y1="2.5" x2="19" y2="13.5" stroke="#111827" strokeWidth="1.3" strokeLinecap="round" />
+        <line x1="26" y1="2.5" x2="26" y2="13.5" stroke="#111827" strokeWidth="1.3" strokeLinecap="round" />
+        <line x1="33" y1="2.5" x2="33" y2="13.5" stroke="#111827" strokeWidth="1.3" strokeLinecap="round" />
+        <line x1="40" y1="2.5" x2="40" y2="13.5" stroke="#111827" strokeWidth="1.3" strokeLinecap="round" />
+        <line x1="1" y1="5" x2="47" y2="5" stroke="#111827" strokeWidth="1.5" strokeLinecap="round" />
+        <line x1="1" y1="11" x2="47" y2="11" stroke="#111827" strokeWidth="1.5" strokeLinecap="round" />
+      </svg>
+    );
+  }
   const dashAttr = p.dash.length ? p.dash.join(' ') : undefined;
+  const previewStrokeW = kind === 'uc_boundary' ? 4 : Math.min(7, p.strokeWidth);
   return (
     <svg width={width} height={16} viewBox="0 0 48 16" fill="none">
       <line
-        x1="2"
+        x1={kind === 'uc_boundary' ? '1' : '2'}
         y1="8"
-        x2={p.arrowEnd ? '40' : '46'}
+        x2={p.arrowEnd ? '40' : kind === 'uc_boundary' ? '47' : '46'}
         y2="8"
         stroke={p.stroke}
-        strokeWidth={Math.min(7, p.strokeWidth)}
+        strokeWidth={previewStrokeW}
         strokeLinecap="round"
         strokeDasharray={dashAttr}
       />

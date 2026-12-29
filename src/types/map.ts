@@ -4,7 +4,8 @@ export type ToolMode =
   | 'HOUSE'
   | 'LINE'
   | 'SYMBOL'
-  | 'SHAPE';
+  | 'SHAPE'
+  | 'ERASE';
 
 export type LineKind =
   | 'road'

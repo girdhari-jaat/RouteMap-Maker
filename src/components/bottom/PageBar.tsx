@@ -1,16 +1,32 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Pencil,
   Plus,
   Trash2,
 } from 'lucide-react';
 import { countHouses, useEditorStore } from '../../store/useEditorStore';
 
+interface PageMenuState {
+  pageId: string;
+  left: number;
+  bottom: number;
+}
+
+const MENU_WIDTH = 160;
+const LONG_PRESS_MS = 480;
+const MOVE_CANCEL_PX = 8;
+
 export const PageBar: React.FC = () => {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
+  const [menuState, setMenuState] = useState<PageMenuState | null>(null);
+
+  const longPressTimerRef = useRef<number | null>(null);
+  const startPointRef = useRef<{ x: number; y: number } | null>(null);
+  const longPressFiredRef = useRef(false);
 
   const project = useEditorStore((s) => s.project);
   const lastSavedAt = useEditorStore((s) => s.lastSavedAt);
@@ -24,6 +40,65 @@ export const PageBar: React.FC = () => {
   const activeIdx = project.pages.findIndex((p) => p.id === project.activePageId);
   const activePage = project.pages[activeIdx] || project.pages[0];
   const activeHouseCount = countHouses(activePage);
+  const menuPage = menuState
+    ? project.pages.find((p) => p.id === menuState.pageId) || null
+    : null;
+
+  const cancelLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    startPointRef.current = null;
+  };
+
+  useEffect(() => {
+    return () => cancelLongPress();
+  }, []);
+
+  useEffect(() => {
+    if (!menuState) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setMenuState(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [menuState]);
+
+  const openMenuForPage = (pageId: string, el: HTMLElement) => {
+    const rect = el.getBoundingClientRect();
+    const maxLeft = Math.max(8, window.innerWidth - MENU_WIDTH - 8);
+    const left = Math.min(Math.max(8, rect.left), maxLeft);
+    const bottom = Math.max(8, window.innerHeight - rect.top + 8);
+    setMenuState({ pageId, left, bottom });
+  };
+
+  const startLongPress = (
+    pageId: string,
+    el: HTMLElement,
+    clientX: number,
+    clientY: number
+  ) => {
+    if (renamingId === pageId) return;
+    cancelLongPress();
+    longPressFiredRef.current = false;
+    startPointRef.current = { x: clientX, y: clientY };
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      startPointRef.current = null;
+      longPressFiredRef.current = true;
+      openMenuForPage(pageId, el);
+    }, LONG_PRESS_MS);
+  };
+
+  const handlePointerMove = (clientX: number, clientY: number) => {
+    if (!startPointRef.current) return;
+    const dx = Math.abs(clientX - startPointRef.current.x);
+    const dy = Math.abs(clientY - startPointRef.current.y);
+    if (dx > MOVE_CANCEL_PX || dy > MOVE_CANCEL_PX) {
+      cancelLongPress();
+    }
+  };
 
   const goPrev = () => {
     if (activeIdx > 0) setActivePage(project.pages[activeIdx - 1].id);
@@ -75,12 +150,48 @@ export const PageBar: React.FC = () => {
             return (
               <div
                 key={page.id}
-                onClick={() => setActivePage(page.id)}
+                onClick={() => {
+                  if (longPressFiredRef.current) {
+                    longPressFiredRef.current = false;
+                    return;
+                  }
+                  setActivePage(page.id);
+                }}
                 onDoubleClick={() => {
+                  cancelLongPress();
+                  setMenuState(null);
                   setRenamingId(page.id);
                   setRenameDraft(page.name);
                 }}
-                className={`group flex items-center gap-1 px-2.5 h-7 rounded-md text-xs font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0 border ${
+                onTouchStart={(e) => {
+                  const t = e.touches[0];
+                  if (t) {
+                    startLongPress(page.id, e.currentTarget, t.clientX, t.clientY);
+                  }
+                }}
+                onTouchMove={(e) => {
+                  const t = e.touches[0];
+                  if (t) handlePointerMove(t.clientX, t.clientY);
+                }}
+                onTouchEnd={cancelLongPress}
+                onTouchCancel={cancelLongPress}
+                onMouseDown={(e) => {
+                  if (e.button !== 0) return;
+                  startLongPress(page.id, e.currentTarget, e.clientX, e.clientY);
+                }}
+                onMouseMove={(e) => handlePointerMove(e.clientX, e.clientY)}
+                onMouseUp={cancelLongPress}
+                onMouseLeave={cancelLongPress}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  cancelLongPress();
+                  if (renamingId !== page.id) {
+                    openMenuForPage(page.id, e.currentTarget);
+                  }
+                }}
+                style={{ WebkitTouchCallout: 'none' }}
+                title="Long press for Rename, Copy, or Delete"
+                className={`flex items-center gap-1 px-2.5 h-7 rounded-md text-xs font-medium cursor-pointer transition-colors whitespace-nowrap shrink-0 border select-none ${
                   isActive
                     ? 'bg-white border-blue-600 text-blue-800 shadow-sm'
                     : 'bg-transparent border-transparent text-slate-600 hover:bg-slate-200/70'
@@ -97,36 +208,10 @@ export const PageBar: React.FC = () => {
                       if (e.key === 'Escape') setRenamingId(null);
                     }}
                     onClick={(e) => e.stopPropagation()}
-                    className="w-20 px-1 py-0 bg-blue-50 rounded outline-none text-xs"
+                    className="w-20 px-1 py-0 bg-blue-50 rounded outline-none text-xs select-text"
                   />
                 ) : (
                   <span>{page.name}</span>
-                )}
-                {isActive && (
-                  <span className="flex items-center gap-0.5 ml-1">
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        duplicatePage(page.id);
-                      }}
-                      className="p-0.5 rounded hover:bg-slate-100 text-slate-500"
-                      title="Duplicate Page"
-                    >
-                      <Copy className="w-3 h-3" />
-                    </button>
-                    {project.pages.length > 1 && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          deletePage(page.id);
-                        }}
-                        className="p-0.5 rounded hover:bg-red-50 text-red-500"
-                        title="Delete Page"
-                      >
-                        <Trash2 className="w-3 h-3" />
-                      </button>
-                    )}
-                  </span>
                 )}
               </div>
             );
@@ -148,6 +233,67 @@ export const PageBar: React.FC = () => {
               : 'Ready'}
         </span>
       </div>
+
+      {/* Long-press / Right-click floating page menu (fixed to avoid footer clipping) */}
+      {menuState && menuPage && (
+        <>
+          <div
+            className="fixed inset-0 z-40"
+            onClick={() => setMenuState(null)}
+            onContextMenu={(e) => {
+              e.preventDefault();
+              setMenuState(null);
+            }}
+          />
+          <div
+            style={{ left: menuState.left, bottom: menuState.bottom, width: MENU_WIDTH }}
+            className="fixed z-50 bg-white border border-slate-200 rounded-xl shadow-2xl py-1 text-xs"
+          >
+            <div className="px-3 py-1.5 text-[11px] font-semibold text-slate-500 border-b border-slate-100 truncate">
+              {menuPage.name}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                const target = menuPage;
+                setMenuState(null);
+                setRenamingId(target.id);
+                setRenameDraft(target.name);
+              }}
+              className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5 text-slate-500" />
+              <span>Rename</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                const id = menuPage.id;
+                setMenuState(null);
+                duplicatePage(id);
+              }}
+              className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+            >
+              <Copy className="w-3.5 h-3.5 text-slate-500" />
+              <span>Copy</span>
+            </button>
+            {project.pages.length > 1 && (
+              <button
+                type="button"
+                onClick={() => {
+                  const id = menuPage.id;
+                  setMenuState(null);
+                  deletePage(id);
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-red-50 text-red-600 cursor-pointer border-t border-slate-100 mt-0.5 pt-2"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Delete</span>
+              </button>
+            )}
+          </div>
+        </>
+      )}
     </footer>
   );
 };

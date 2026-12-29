@@ -445,6 +445,13 @@ function renderObjectSvg(obj: MapObject, markerDefs: Map<string, string>): strin
           <polyline points="${ptsAttr}" fill="none" stroke="#f8fafc" stroke-width="${centerW}" stroke-dasharray="${dashA} ${dashB}" stroke-linecap="butt" stroke-linejoin="round"/>
         </g>`;
       }
+      if (l.lineKind === 'street') {
+        const innerW = Math.max(2, w - Math.max(2, w * 0.28));
+        return `<g id="${escXml(obj.id)}" transform="${tf}"${op}>
+          <polyline points="${ptsAttr}" fill="none" stroke="#ea580c" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"/>
+          <polyline points="${ptsAttr}" fill="none" stroke="#fde047" stroke-width="${innerW}" stroke-linecap="round" stroke-linejoin="round"/>
+        </g>`;
+      }
       if (l.lineKind === 'canal') {
         const dashA = Math.max(8, w * 1.1);
         const dashB = Math.max(10, w * 1.4);
@@ -486,7 +493,7 @@ function renderObjectSvg(obj: MapObject, markerDefs: Map<string, string>): strin
       return `<g id="${escXml(obj.id)}" transform="${tf}"${op}>${tiesSvg}${leftRail}${rightRail}</g>`;
     }
 
-    const dash = getDashArray(l.lineStyle, l.strokeWidth);
+    const dash = getDashArray(l.lineStyle, l.strokeWidth, l.lineKind);
     const dashAttr = dash.length ? ` stroke-dasharray="${dash.join(' ')}"` : '';
     const ensureArrowMarker = (color: string) => {
       const key = `arrow-${color.replace('#', '')}`;
@@ -569,10 +576,14 @@ function renderTemplateSvg(page: MapPage): string {
           <line x1="10" y1="${cy - 4}" x2="56" y2="${cy - 4}" stroke="#f8fafc" stroke-width="0.9"/>
           <line x1="10" y1="${cy + 4}" x2="56" y2="${cy + 4}" stroke="#f8fafc" stroke-width="0.9"/>
           <line x1="11" y1="${cy}" x2="55" y2="${cy}" stroke="#f8fafc" stroke-width="1.2" stroke-dasharray="6 5"/>`;
+      } else if (item.lineKind === 'street') {
+        icon = `<line x1="10" y1="${cy}" x2="56" y2="${cy}" stroke="#ea580c" stroke-width="8" stroke-linecap="round"/>
+          <line x1="10" y1="${cy}" x2="56" y2="${cy}" stroke="#fde047" stroke-width="5.6" stroke-linecap="round"/>`;
       } else {
         const p = LINE_PRESETS[item.lineKind];
         const dash = p.dash.length ? ` stroke-dasharray="${p.dash.join(' ')}"` : '';
-        icon = `<line x1="10" y1="${cy}" x2="${p.arrowEnd ? 49 : 56}" y2="${cy}" stroke="${p.stroke}" stroke-width="${Math.min(7, p.strokeWidth)}" stroke-linecap="round"${dash}/>`;
+        const legendW = item.lineKind === 'uc_boundary' ? 4 : Math.min(7, p.strokeWidth);
+        icon = `<line x1="10" y1="${cy}" x2="${p.arrowEnd ? 49 : 56}" y2="${cy}" stroke="${p.stroke}" stroke-width="${legendW}" stroke-linecap="round"${dash}/>`;
         if (p.arrowEnd) {
           icon += `<path d="M 47 ${cy - 4} L 56 ${cy} L 47 ${cy + 4} Z" fill="${p.stroke}"/>`;
         }
@@ -666,6 +677,13 @@ export function exportPageToSvg(page: MapPage): string {
       const gState = getLayerGroupState(page, groupId);
       const label = LAYER_GROUP_META[groupId].label;
       const items = page.objects.filter((o) => getObjectLayerGroup(o) === groupId);
+      if (groupId === 'shapes') {
+        items.sort((a, b) => {
+          const aPoly = a.type === 'shape' && a.shapeKind === 'polygon' ? 0 : 1;
+          const bPoly = b.type === 'shape' && b.shapeKind === 'polygon' ? 0 : 1;
+          return aPoly - bPoly;
+        });
+      }
       const children = gState.visible
         ? items.map((o) => renderObjectSvg(o, markerDefs)).join('\n')
         : '';

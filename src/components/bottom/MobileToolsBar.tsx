@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import {
   Circle as CircleIcon,
+  Eraser,
   Home,
   MapPin,
   Minus,
@@ -42,6 +43,7 @@ const TOOL_TABS: ToolTab[] = [
   { mode: 'HOUSE', label: 'House', icon: <Home className="w-[18px] h-[18px]" /> },
   { mode: 'SYMBOL', label: 'Symbols', icon: <MapPin className="w-[18px] h-[18px]" /> },
   { mode: 'SHAPE', label: 'Shape', icon: <Shapes className="w-[18px] h-[18px]" /> },
+  { mode: 'ERASE', label: 'Erase', icon: <Eraser className="w-[18px] h-[18px]" /> },
 ];
 
 const SHAPE_OPTIONS: Array<{ kind: ShapeKind; label: string; icon: React.ReactNode }> = [
@@ -75,8 +77,8 @@ export const MobileToolsBar: React.FC = () => {
   const smartFootprintOn = activePage.houseSettings.smartFootprint ?? true;
 
   const handleTabClick = (mode: ToolMode) => {
-    if (mode === 'SELECT') {
-      setToolMode('SELECT');
+    if (mode === 'SELECT' || mode === 'ERASE') {
+      setToolMode(mode);
       setTrayOpen(false);
       return;
     }
@@ -91,7 +93,7 @@ export const MobileToolsBar: React.FC = () => {
   return (
     <div className="md:hidden shrink-0 z-20 relative no-print bg-white border-t border-slate-200">
       {/* Compact quick-picker strip directly above the bottom map tools bar */}
-      {trayOpen && toolMode !== 'SELECT' && (
+      {trayOpen && toolMode !== 'SELECT' && toolMode !== 'ERASE' && (
         <div className="border-b border-slate-200 bg-slate-50/95 px-2 py-2 flex items-center gap-2">
           <div className="flex-1 min-w-0 overflow-x-auto editor-scroll flex items-center gap-1.5">
             {toolMode === 'LINE' &&
@@ -119,13 +121,7 @@ export const MobileToolsBar: React.FC = () => {
 
             {toolMode === 'SYMBOL' &&
               SYMBOL_LIBRARY.map((sym) => {
-                const isLinear =
-                  sym.kind === 'watercourse' ||
-                  sym.kind === 'canal' ||
-                  sym.kind === 'railway';
-                const active = isLinear
-                  ? activeLineKind === sym.kind
-                  : activeSymbolKind === sym.kind;
+                const active = activeSymbolKind === sym.kind;
                 return (
                   <button
                     key={sym.kind}
@@ -322,13 +318,14 @@ export const MobileToolsBar: React.FC = () => {
         </div>
       )}
 
-      {/* Primary 6-Tool Bottom Bar */}
+      {/* Primary 7-Tool Bottom Bar */}
       <nav
         aria-label="Map tools"
-        className="grid grid-cols-6 h-[54px] bg-white"
+        className="grid grid-cols-7 h-[54px] bg-white"
       >
         {TOOL_TABS.map((tab) => {
           const active = toolMode === tab.mode;
+          const isErase = tab.mode === 'ERASE';
           return (
             <button
               key={tab.mode}
@@ -336,15 +333,21 @@ export const MobileToolsBar: React.FC = () => {
               onClick={() => handleTabClick(tab.mode)}
               className={`relative flex flex-col items-center justify-center gap-0.5 transition-colors cursor-pointer select-none ${
                 active
-                  ? 'text-blue-700 bg-blue-50/70'
+                  ? isErase
+                    ? 'text-red-700 bg-red-50/80'
+                    : 'text-blue-700 bg-blue-50/70'
                   : 'text-slate-600 active:bg-slate-100'
               }`}
             >
               {active && (
-                <span className="absolute top-0 left-2 right-2 h-0.5 rounded-b bg-blue-700" />
+                <span
+                  className={`absolute top-0 left-1.5 right-1.5 h-0.5 rounded-b ${
+                    isErase ? 'bg-red-600' : 'bg-blue-700'
+                  }`}
+                />
               )}
               {tab.icon}
-              <span className="text-[10px] font-semibold leading-none">
+              <span className="text-[9.5px] font-semibold leading-none">
                 {tab.label}
               </span>
             </button>

@@ -13,6 +13,7 @@ import {
   Magnet,
   Menu,
   MoreHorizontal,
+  Pencil,
   Printer,
   Redo2,
   RotateCcw,
@@ -407,6 +408,16 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           )}
         </div>
 
+        {/* Quick Edit Info Panel button (right after Trace) */}
+        <button
+          onClick={onOpenTemplateForm}
+          className={iconBtn}
+          title="Edit Info Panel"
+          aria-label="Edit Info Panel"
+        >
+          <Pencil className="w-4 h-4" />
+        </button>
+
         <div className="w-px h-5 bg-slate-200 mx-0.5 hidden lg:block" />
 
         {/* Grid & Snap */}
@@ -531,57 +542,6 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Delete
-              </button>
-              <div className="my-1 border-t border-slate-100" />
-              <button
-                onClick={() => {
-                  setMoreMenuOpen(false);
-                  svgImportInputRef.current?.click();
-                }}
-                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
-              >
-                <Upload className="w-3.5 h-3.5" />
-                Import SVG
-              </button>
-              <button
-                onClick={() => {
-                  setMoreMenuOpen(false);
-                  handleExportSvg();
-                }}
-                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
-              >
-                <FileDown className="w-3.5 h-3.5" />
-                Export SVG
-              </button>
-              <button
-                onClick={() => {
-                  setMoreMenuOpen(false);
-                  onExportPng();
-                }}
-                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
-              >
-                <ImageIcon className="w-3.5 h-3.5" />
-                Export PNG
-              </button>
-              <button
-                onClick={() => {
-                  setMoreMenuOpen(false);
-                  onPrint();
-                }}
-                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
-              >
-                <Printer className="w-3.5 h-3.5" />
-                Print
-              </button>
-              <button
-                onClick={() => {
-                  setMoreMenuOpen(false);
-                  onOpenTemplateForm();
-                }}
-                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
-              >
-                <FileText className="w-3.5 h-3.5" />
-                Edit Info Panel
               </button>
               <PWAInstallButton
                 variant="menu"

@@ -111,7 +111,7 @@ export const LINE_PRESETS: Record<LineKind, LinePreset> = {
     kind: 'road',
     label: 'Road',
     stroke: '#4f6372',
-    strokeWidth: 11,
+    strokeWidth: 24,
     lineStyle: 'solid',
     dash: [],
     arrowStart: false,
@@ -120,8 +120,8 @@ export const LINE_PRESETS: Record<LineKind, LinePreset> = {
   street: {
     kind: 'street',
     label: 'Street',
-    stroke: '#9ea2a6',
-    strokeWidth: 4,
+    stroke: '#facc15',
+    strokeWidth: 8,
     lineStyle: 'solid',
     dash: [],
     arrowStart: false,
@@ -131,9 +131,9 @@ export const LINE_PRESETS: Record<LineKind, LinePreset> = {
     kind: 'uc_boundary',
     label: 'U.C Boundary',
     stroke: '#c8237e',
-    strokeWidth: 3.5,
+    strokeWidth: 6,
     lineStyle: 'dashed',
-    dash: [14, 7, 5, 7],
+    dash: [10, 7, 2.5, 7, 2.5, 7],
     arrowStart: false,
     arrowEnd: false,
   },
@@ -141,7 +141,7 @@ export const LINE_PRESETS: Record<LineKind, LinePreset> = {
     kind: 'area_boundary',
     label: 'Area Boundary',
     stroke: '#ea7a1f',
-    strokeWidth: 3.5,
+    strokeWidth: 5,
     lineStyle: 'dashed',
     dash: [12, 8],
     arrowStart: false,
@@ -151,7 +151,7 @@ export const LINE_PRESETS: Record<LineKind, LinePreset> = {
     kind: 'team_boundary',
     label: 'Team Boundary',
     stroke: '#16803c',
-    strokeWidth: 3,
+    strokeWidth: 4,
     lineStyle: 'dotted',
     dash: [4, 6],
     arrowStart: false,
@@ -217,9 +217,23 @@ export const LINE_ORDER: LineKind[] = [
   'team_boundary',
   'footprint',
   'arrow_line',
+  'watercourse',
+  'canal',
+  'railway',
 ];
 
-export function getDashArray(style: LineStyle, strokeWidth: number): number[] {
+export function getDashArray(
+  style: LineStyle,
+  strokeWidth: number,
+  lineKind?: LineKind
+): number[] {
+  if (style === 'dashed' && lineKind === 'uc_boundary') {
+    const w = Math.max(2, strokeWidth);
+    const longDash = w * 5;
+    const shortDash = w * 1.2;
+    const gap = w * 2.1;
+    return [longDash, gap, shortDash, gap, shortDash, gap];
+  }
   if (style === 'dashed') {
     const seg = Math.max(8, strokeWidth * 2.8);
     return [seg, Math.max(5, strokeWidth * 1.6)];
@@ -246,27 +260,24 @@ export const SYMBOL_LIBRARY: SymbolMeta[] = [
   { kind: 'mosque', label: 'Mosque', defaultSize: 26 },
   { kind: 'dargah', label: 'Dargah/Mazar', defaultSize: 26 },
   { kind: 'temple', label: 'Temple', defaultSize: 36 },
-  { kind: 'school', label: 'School', defaultSize: 36 },
+  { kind: 'school', label: 'School', defaultSize: 50 },
   { kind: 'madarsa', label: 'Madarsa', defaultSize: 34, supportsLabel: true },
   { kind: 'health_house', label: 'Health House', defaultSize: 36 },
-  { kind: 'health_facility', label: 'TSC', defaultSize: 36, supportsLabel: true },
+  { kind: 'health_facility', label: 'TSC', defaultSize: 50, supportsLabel: true },
   { kind: 'mmp', label: 'MMP', defaultSize: 36 },
   { kind: 'brick_kiln', label: 'Brick Kiln', defaultSize: 36, supportsLabel: true },
-  { kind: 'start_house', label: 'Start House', defaultSize: 26 },
-  { kind: 'end_house', label: 'End House', defaultSize: 26 },
+  { kind: 'start_house', label: 'Start House', defaultSize: 50 },
+  { kind: 'end_house', label: 'End House', defaultSize: 50 },
   { kind: 'tree', label: 'Tree', defaultSize: 28 },
-  { kind: 'tree_2', label: 'Tree 2', defaultSize: 30 },
+  { kind: 'tree_2', label: 'Tree 2', defaultSize: 50 },
   { kind: 'flower', label: 'Flower', defaultSize: 28 },
   { kind: 'garden', label: 'Garden', defaultSize: 42, supportsLabel: true },
   { kind: 'hill', label: 'Hill', defaultSize: 72, supportsLabel: true },
   { kind: 'pond', label: 'Pond', defaultSize: 56, supportsLabel: true },
-  { kind: 'watercourse', label: 'Watercourse', defaultSize: 42, supportsLabel: true },
-  { kind: 'canal', label: 'Canal', defaultSize: 44, supportsLabel: true },
   { kind: 'water_tank', label: 'Water Tank', defaultSize: 28 },
   { kind: 'market', label: 'Market', defaultSize: 36, supportsLabel: true },
   { kind: 'petrol_pump', label: 'Petrol Pump', defaultSize: 32, supportsLabel: true },
-  { kind: 'railway', label: 'Railway', defaultSize: 42 },
-  { kind: 'tower', label: 'Tower', defaultSize: 34, supportsLabel: true },
+  { kind: 'tower', label: 'Tower', defaultSize: 50, supportsLabel: true },
   { kind: 'hotel', label: 'Hotel', defaultSize: 28, supportsLabel: true },
   { kind: 'transit_point', label: 'Transit (T)', defaultSize: 28, supportsLabel: true },
   { kind: 'compass', label: 'Compass', defaultSize: 64 },

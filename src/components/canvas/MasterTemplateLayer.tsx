@@ -301,13 +301,22 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
                       </Group>
                     );
                   }
+                  if (item.lineKind === 'street') {
+                    return (
+                      <Group>
+                        <Line points={[10, cy, 56, cy]} stroke="#ea580c" strokeWidth={8} lineCap="round" />
+                        <Line points={[10, cy, 56, cy]} stroke="#fde047" strokeWidth={5.6} lineCap="round" />
+                      </Group>
+                    );
+                  }
                   const preset = LINE_PRESETS[item.lineKind];
+                  const legendStrokeW = item.lineKind === 'uc_boundary' ? 4 : Math.min(7, preset.strokeWidth);
                   return (
                     <Group>
                       <Line
                         points={[10, cy, preset.arrowEnd ? 49 : 56, cy]}
                         stroke={preset.stroke}
-                        strokeWidth={Math.min(7, preset.strokeWidth)}
+                        strokeWidth={legendStrokeW}
                         lineCap="round"
                         dash={preset.dash}
                       />

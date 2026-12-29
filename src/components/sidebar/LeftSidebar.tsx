@@ -5,6 +5,7 @@ import {
   ChevronDown,
   ChevronRight,
   Circle as CircleIcon,
+  Eraser,
   Eye,
   EyeOff,
   Home,
@@ -142,6 +143,24 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           <span className="flex items-center gap-2">
             <MousePointer2 className="w-4 h-4" />
             <span>Select &amp; Move</span>
+          </span>
+        </button>
+
+        {/* 1b. ERASER */}
+        <button
+          onClick={() => {
+            selectTool('ERASE');
+            onCloseMobile();
+          }}
+          className={`w-full flex items-center justify-between px-2.5 py-2 rounded-md text-xs font-medium cursor-pointer transition-colors ${
+            toolMode === 'ERASE'
+              ? 'bg-red-600 text-white shadow-sm'
+              : 'text-slate-700 hover:bg-red-50 hover:text-red-700'
+          }`}
+        >
+          <span className="flex items-center gap-2">
+            <Eraser className="w-4 h-4" />
+            <span>Eraser (Tap / Drag)</span>
           </span>
         </button>
 
@@ -493,39 +512,28 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
           </button>
 
           {openSection === 'symbols' && (
-            <>
-              <div className="grid grid-cols-2 gap-1 mt-1 px-0.5">
-                {SYMBOL_LIBRARY.map((sym) => {
-                  const isLinear =
-                    sym.kind === 'watercourse' ||
-                    sym.kind === 'canal' ||
-                    sym.kind === 'railway';
-                  const active = isLinear
-                    ? toolMode === 'LINE' && activeLineKind === sym.kind
-                    : toolMode === 'SYMBOL' && activeSymbolKind === sym.kind;
-                  return (
-                    <button
-                      key={sym.kind}
-                      onClick={() => {
-                        setActiveSymbolKind(sym.kind);
-                        onCloseMobile();
-                      }}
-                      className={`flex flex-col items-center justify-center gap-1 p-2 rounded-md border text-[10px] font-medium leading-tight cursor-pointer transition-colors ${
-                        active
-                          ? 'bg-blue-50 border-blue-600 text-blue-800'
-                          : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
-                      }`}
-                    >
-                      <SymbolSvg kind={sym.kind} size={22} />
-                      <span className="text-center truncate w-full">{sym.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              <p className="text-[10px] text-slate-500 px-1.5 pt-1.5 leading-snug">
-                Watercourse, Canal &amp; Railway draw as long lines (tap points, then Finish).
-              </p>
-            </>
+            <div className="grid grid-cols-2 gap-1 mt-1 px-0.5">
+              {SYMBOL_LIBRARY.map((sym) => {
+                const active = toolMode === 'SYMBOL' && activeSymbolKind === sym.kind;
+                return (
+                  <button
+                    key={sym.kind}
+                    onClick={() => {
+                      setActiveSymbolKind(sym.kind);
+                      onCloseMobile();
+                    }}
+                    className={`flex flex-col items-center justify-center gap-1 p-2 rounded-md border text-[10px] font-medium leading-tight cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-blue-50 border-blue-600 text-blue-800'
+                        : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+                    }`}
+                  >
+                    <SymbolSvg kind={sym.kind} size={22} />
+                    <span className="text-center truncate w-full">{sym.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
 
@@ -693,17 +701,17 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
 
                       <button
                         onClick={() => moveLayerGroup(groupId, 'up')}
-                        disabled={visualIdx === 0}
+                        disabled={groupId === 'shapes' || visualIdx === 0}
                         className="p-0.5 hover:bg-slate-200 rounded disabled:opacity-25 cursor-pointer"
-                        title="Move layer up"
+                        title={groupId === 'shapes' ? 'Always in background' : 'Move layer up'}
                       >
                         <ArrowUp className="w-3 h-3" />
                       </button>
                       <button
                         onClick={() => moveLayerGroup(groupId, 'down')}
-                        disabled={visualIdx === arr.length - 1}
+                        disabled={groupId === 'shapes' || visualIdx >= arr.length - 2}
                         className="p-0.5 hover:bg-slate-200 rounded disabled:opacity-25 cursor-pointer"
-                        title="Move layer down"
+                        title={groupId === 'shapes' ? 'Always in background' : 'Move layer down'}
                       >
                         <ArrowDown className="w-3 h-3" />
                       </button>

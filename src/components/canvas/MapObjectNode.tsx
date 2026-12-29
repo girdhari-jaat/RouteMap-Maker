@@ -383,7 +383,7 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
 
     if (obj.type === 'line') {
       const l = obj as LineObject;
-      const dash = getDashArray(l.lineStyle, l.strokeWidth);
+      const dash = getDashArray(l.lineStyle, l.strokeWidth, l.lineKind);
       const hitWidth = Math.max(16, l.strokeWidth + 10);
       const showArrow = l.arrowStart || l.arrowEnd;
 

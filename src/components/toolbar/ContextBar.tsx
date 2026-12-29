@@ -4,11 +4,12 @@ import {
   ArrowUp,
   Copy,
   Edit3,
+  Eraser,
   Lock,
   Trash2,
   Unlock,
 } from 'lucide-react';
-import { MAP_SWATCHES } from '../../constants/template';
+import { LINE_PRESETS, MAP_SWATCHES, SYMBOL_LIBRARY } from '../../constants/template';
 import {
   HouseObject,
   HouseStatus,
@@ -18,12 +19,20 @@ import {
   SymbolObject,
   TextObject,
 } from '../../types/map';
+import { isLinearSymbolLineKind } from '../../utils/linearSymbols';
 import { useEditorStore } from '../../store/useEditorStore';
 import { NumberInput } from '../common/NumberInput';
 
 export const ContextBar: React.FC = () => {
   const project = useEditorStore((s) => s.project);
   const selectedIds = useEditorStore((s) => s.selectedIds);
+  const toolMode = useEditorStore((s) => s.toolMode);
+  const lineSettings = useEditorStore((s) => s.lineSettings);
+  const activeSymbolKind = useEditorStore((s) => s.activeSymbolKind);
+  const activeSymbolSize = useEditorStore((s) => s.activeSymbolSize);
+  const updateLineSettings = useEditorStore((s) => s.updateLineSettings);
+  const setActiveSymbolSize = useEditorStore((s) => s.setActiveSymbolSize);
+  const setToolMode = useEditorStore((s) => s.setToolMode);
   const updateObject = useEditorStore((s) => s.updateObject);
   const setHouseStatus = useEditorStore((s) => s.setHouseStatus);
   const setEditingTextId = useEditorStore((s) => s.setEditingTextId);
@@ -33,7 +42,137 @@ export const ContextBar: React.FC = () => {
   const duplicateSelected = useEditorStore((s) => s.duplicateSelected);
   const deleteSelected = useEditorStore((s) => s.deleteSelected);
 
-  if (selectedIds.length === 0) return null;
+  // Pre-draw / pre-place tool bar right below the top bar
+  if (selectedIds.length === 0) {
+    if (toolMode === 'LINE') {
+      const preset = LINE_PRESETS[lineSettings.kind];
+      const styled = isLinearSymbolLineKind(lineSettings.kind);
+      return (
+        <div className="min-h-[38px] bg-white border-b border-slate-200 px-2.5 py-1 flex items-center gap-2 overflow-x-auto editor-scroll text-xs shrink-0 no-print">
+          <span className="font-semibold text-blue-700 whitespace-nowrap">
+            {preset?.label || 'Line'}
+          </span>
+          <div className="flex items-center gap-1 whitespace-nowrap text-slate-600">
+            <span>Size</span>
+            <NumberInput
+              value={lineSettings.strokeWidth}
+              min={1}
+              max={48}
+              step={0.5}
+              widthClass="w-11"
+              showSteppers
+              title="Line thickness"
+              onChange={(val) => updateLineSettings({ strokeWidth: val })}
+            />
+          </div>
+          {!styled && (
+            <>
+              <select
+                value={lineSettings.lineStyle}
+                onChange={(e) =>
+                  updateLineSettings({ lineStyle: e.target.value as LineStyle })
+                }
+                className="px-1.5 py-0.5 border border-slate-300 rounded bg-white text-slate-800"
+              >
+                <option value="solid">Solid</option>
+                <option value="dashed">Dashed</option>
+                <option value="dotted">Dotted</option>
+              </select>
+              <button
+                type="button"
+                onClick={() => updateLineSettings({ arrowStart: !lineSettings.arrowStart })}
+                className={`px-1.5 py-0.5 rounded border cursor-pointer whitespace-nowrap ${
+                  lineSettings.arrowStart
+                    ? 'bg-blue-50 border-blue-500 text-blue-700'
+                    : 'border-slate-300 text-slate-600'
+                }`}
+              >
+                ← Start
+              </button>
+              <button
+                type="button"
+                onClick={() => updateLineSettings({ arrowEnd: !lineSettings.arrowEnd })}
+                className={`px-1.5 py-0.5 rounded border cursor-pointer whitespace-nowrap ${
+                  lineSettings.arrowEnd
+                    ? 'bg-blue-50 border-blue-500 text-blue-700'
+                    : 'border-slate-300 text-slate-600'
+                }`}
+              >
+                End →
+              </button>
+              <div className="flex items-center gap-0.5">
+                {MAP_SWATCHES.slice(0, 8).map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => updateLineSettings({ stroke: c })}
+                    className={`w-4 h-4 rounded-sm border cursor-pointer shrink-0 ${
+                      lineSettings.stroke === c
+                        ? 'border-blue-600 ring-1 ring-blue-400'
+                        : 'border-slate-300'
+                    }`}
+                    style={{ backgroundColor: c }}
+                  />
+                ))}
+              </div>
+            </>
+          )}
+        </div>
+      );
+    }
+
+    if (toolMode === 'SYMBOL') {
+      const meta = SYMBOL_LIBRARY.find((m) => m.kind === activeSymbolKind);
+      return (
+        <div className="min-h-[38px] bg-white border-b border-slate-200 px-2.5 py-1 flex items-center gap-2 overflow-x-auto editor-scroll text-xs shrink-0 no-print">
+          <span className="font-semibold text-blue-700 whitespace-nowrap">
+            {meta?.label || activeSymbolKind.replace('_', ' ')}
+          </span>
+          <div className="flex items-center gap-1 whitespace-nowrap text-slate-600">
+            <span>Size</span>
+            <NumberInput
+              value={activeSymbolSize}
+              min={14}
+              max={180}
+              step={2}
+              widthClass="w-12"
+              showSteppers
+              title="Symbol size"
+              onChange={(val) => setActiveSymbolSize(val)}
+            />
+          </div>
+          <span className="text-[11px] text-slate-400 whitespace-nowrap">
+            Tap canvas to place
+          </span>
+        </div>
+      );
+    }
+
+    if (toolMode === 'ERASE') {
+      return (
+        <div className="min-h-[38px] bg-red-50/80 border-b border-red-200 px-2.5 py-1 flex items-center justify-between gap-2 overflow-x-auto editor-scroll text-xs shrink-0 no-print">
+          <div className="flex items-center gap-2 whitespace-nowrap">
+            <span className="flex items-center gap-1 font-semibold text-red-700">
+              <Eraser className="w-3.5 h-3.5" />
+              Eraser
+            </span>
+            <span className="text-[11px] text-red-600/90">
+              Tap or swipe any unlocked item to erase · Undo restores
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setToolMode('SELECT')}
+            className="px-2.5 py-0.5 rounded bg-white border border-red-300 text-red-700 font-semibold hover:bg-red-100 cursor-pointer shrink-0"
+          >
+            Done
+          </button>
+        </div>
+      );
+    }
+
+    return null;
+  }
 
   const activePage =
     project.pages.find((p) => p.id === project.activePageId) || project.pages[0];
@@ -186,7 +325,7 @@ export const ContextBar: React.FC = () => {
               <NumberInput
                 value={l.strokeWidth}
                 min={1}
-                max={24}
+                max={48}
                 step={0.5}
                 widthClass="w-11"
                 showSteppers

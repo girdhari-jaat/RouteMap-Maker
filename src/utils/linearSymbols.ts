@@ -1,9 +1,15 @@
 import { LineKind } from '../types/map';
 
-export type LinearSymbolLineKind = 'road' | 'watercourse' | 'canal' | 'railway';
+export type LinearSymbolLineKind = 'road' | 'street' | 'watercourse' | 'canal' | 'railway';
 
 export function isLinearSymbolLineKind(kind: LineKind | string): kind is LinearSymbolLineKind {
-  return kind === 'road' || kind === 'watercourse' || kind === 'canal' || kind === 'railway';
+  return (
+    kind === 'road' ||
+    kind === 'street' ||
+    kind === 'watercourse' ||
+    kind === 'canal' ||
+    kind === 'railway'
+  );
 }
 
 interface Pt {

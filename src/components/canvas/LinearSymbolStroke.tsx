@@ -82,6 +82,34 @@ export const LinearSymbolStroke: React.FC<LinearSymbolStrokeProps> = React.memo(
       );
     }
 
+    if (kind === 'street') {
+      const innerW = Math.max(2, w - Math.max(2, w * 0.28));
+      return (
+        <Group opacity={opacity} listening={listening}>
+          {/* Outer orange border */}
+          <Line
+            points={points}
+            stroke="#ea580c"
+            strokeWidth={w}
+            lineCap="round"
+            lineJoin="round"
+            hitStrokeWidth={hitStrokeWidth}
+            perfectDrawEnabled={false}
+          />
+          {/* Inner yellow street fill */}
+          <Line
+            points={points}
+            stroke="#fde047"
+            strokeWidth={innerW}
+            lineCap="round"
+            lineJoin="round"
+            listening={false}
+            perfectDrawEnabled={false}
+          />
+        </Group>
+      );
+    }
+
     if (kind === 'canal') {
       return (
         <Group opacity={opacity} listening={listening}>

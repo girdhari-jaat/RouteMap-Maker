@@ -8,6 +8,7 @@ import {
 import {
   DEFAULT_LAYER_ORDER,
   getLayerGroupState,
+  getObjectLayerGroup,
   getPageLayerOrder,
 } from '../constants/layers';
 import {
@@ -33,7 +34,6 @@ import {
   TraceImage,
 } from '../types/map';
 import { generateId } from '../utils/id';
-import { isLinearSymbolLineKind } from '../utils/linearSymbols';
 import {
   footprintPairKey,
   isSmartFootprintEnabled,
@@ -55,7 +55,7 @@ function createBlankPage(dayIndex = 1, name?: string): MapPage {
     houseSettings: {
       startNumber: 1,
       nextNumber: 1,
-      size: 36,
+      size: 40,
       numberFontSize: 12,
       numberPosition: 'inside',
       smartFootprint: true,
@@ -133,6 +133,7 @@ interface EditorState {
   toolMode: ToolMode;
   activeLineKind: LineKind;
   activeSymbolKind: SymbolKind;
+  activeSymbolSize: number;
   activeShapeKind: ShapeKind;
   textSettings: TextSettings;
   lineSettings: LineSettings;
@@ -166,6 +167,7 @@ interface EditorState {
   setToolMode: (mode: ToolMode) => void;
   setActiveLineKind: (kind: LineKind) => void;
   setActiveSymbolKind: (kind: SymbolKind) => void;
+  setActiveSymbolSize: (size: number) => void;
   setActiveShapeKind: (kind: ShapeKind) => void;
   updateTextSettings: (patch: Partial<TextSettings>) => void;
   updateLineSettings: (patch: Partial<LineSettings>) => void;
@@ -225,6 +227,7 @@ interface EditorState {
   renumberAllHouses: () => void;
   deleteSelected: () => void;
   deleteById: (id: string) => void;
+  eraseObjectById: (id: string, recordHistory?: boolean) => boolean;
   duplicateSelected: () => void;
   duplicateById: (id: string) => void;
   copySelected: () => void;
@@ -269,6 +272,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   toolMode: 'SELECT',
   activeLineKind: 'road',
   activeSymbolKind: 'mosque',
+  activeSymbolSize: SYMBOL_LIBRARY.find((m) => m.kind === 'mosque')?.defaultSize ?? 26,
   activeShapeKind: 'polygon',
 
   textSettings: {
@@ -377,13 +381,17 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   setActiveSymbolKind: (kind) => {
-    if (isLinearSymbolLineKind(kind)) {
-      set({ activeSymbolKind: kind });
-      get().setActiveLineKind(kind);
-      return;
-    }
-    set({ toolMode: 'SYMBOL', activeSymbolKind: kind, editingTextId: null });
+    const defaultSize = SYMBOL_LIBRARY.find((m) => m.kind === kind)?.defaultSize ?? 28;
+    set({
+      toolMode: 'SYMBOL',
+      activeSymbolKind: kind,
+      activeSymbolSize: defaultSize,
+      editingTextId: null,
+    });
   },
+
+  setActiveSymbolSize: (size) =>
+    set({ activeSymbolSize: Math.min(180, Math.max(14, size)) }),
 
   setActiveShapeKind: (kind) => {
     const defaults =
@@ -1007,6 +1015,56 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     scheduleSave(get);
   },
 
+  eraseObjectById: (id, recordHistory = true) => {
+    const state = get();
+    const page = getActivePage(state.project);
+    const target = page.objects.find((o) => o.id === id);
+    if (!target) return false;
+    const gState = getLayerGroupState(page, getObjectLayerGroup(target));
+    if (!target.visible || target.locked || !gState.visible || gState.locked) {
+      return false;
+    }
+    if (recordHistory) {
+      state.pushHistorySnapshot();
+    }
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) => {
+          if (p.id !== s.project.activePageId) return p;
+          const found = p.objects.find((o) => o.id === id);
+          if (!found) return p;
+          const extraSuppressed =
+            isSmartFootprintLine(found) && found.fromHouseId && found.toHouseId
+              ? [footprintPairKey(found.fromHouseId, found.toHouseId)]
+              : [];
+          const nextSuppressed =
+            extraSuppressed.length > 0
+              ? Array.from(new Set([...(p.suppressedFootprints || []), ...extraSuppressed]))
+              : p.suppressedFootprints;
+          const nextPage: MapPage = {
+            ...p,
+            objects: p.objects.filter((o) => o.id !== id),
+            suppressedFootprints: nextSuppressed,
+          };
+          if (found.type === 'house' && isSmartFootprintEnabled(nextPage)) {
+            const reconciled = reconcileSmartFootprints(nextPage);
+            return {
+              ...nextPage,
+              objects: reconciled.objects,
+              suppressedFootprints: reconciled.suppressedFootprints,
+            };
+          }
+          return nextPage;
+        }),
+      },
+      selectedIds: s.selectedIds.filter((x) => x !== id),
+      editingTextId: s.editingTextId === id ? null : s.editingTextId,
+    }));
+    scheduleSave(get);
+    return true;
+  },
+
   duplicateSelected: () => {
     const state = get();
     if (state.selectedIds.length === 0) return;
@@ -1275,11 +1333,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         ...s.project,
         pages: s.project.pages.map((p) => {
           if (p.id !== s.project.activePageId) return p;
+          if (groupId === 'shapes') return p;
           const order = getPageLayerOrder(p);
           const idx = order.indexOf(groupId);
           if (idx === -1) return p;
           const targetIdx = direction === 'up' ? idx + 1 : idx - 1;
-          if (targetIdx < 0 || targetIdx >= order.length) return p;
+          if (targetIdx < 1 || targetIdx >= order.length) return p;
           const next = [...order];
           [next[idx], next[targetIdx]] = [next[targetIdx], next[idx]];
           return { ...p, layerOrder: next };

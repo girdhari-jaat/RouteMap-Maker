@@ -108,11 +108,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   });
   const lastTapRef = useRef<{ time: number; x: number; y: number }>({ time: 0, x: 0, y: 0 });
   const dragMoveSnapshotDone = useRef(false);
+  const isErasingRef = useRef(false);
+  const eraseSwipeSnapshotRef = useRef(false);
 
   // Store selectors
   const project = useEditorStore((s) => s.project);
   const toolMode = useEditorStore((s) => s.toolMode);
   const activeSymbolKind = useEditorStore((s) => s.activeSymbolKind);
+  const activeSymbolSize = useEditorStore((s) => s.activeSymbolSize);
   const activeShapeKind = useEditorStore((s) => s.activeShapeKind);
   const textSettings = useEditorStore((s) => s.textSettings);
   const lineSettings = useEditorStore((s) => s.lineSettings);
@@ -132,6 +135,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const setEditingTemplateField = useEditorStore((s) => s.setEditingTemplateField);
   const setContextMenu = useEditorStore((s) => s.setContextMenu);
   const closeContextMenu = useEditorStore((s) => s.closeContextMenu);
+  const eraseObjectById = useEditorStore((s) => s.eraseObjectById);
   const setZoom = useEditorStore((s) => s.setZoom);
   const setPan = useEditorStore((s) => s.setPan);
   const addHouseAt = useEditorStore((s) => s.addHouseAt);
@@ -614,6 +618,29 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     // Ignore right-click on empty stage
     if ('button' in e.evt && e.evt.button === 2) return;
 
+    // ========== ERASER TOOL (tap or drag-swipe to remove unlocked vector items) ==========
+    if (toolMode === 'ERASE') {
+      if ('touches' in e.evt) e.evt.preventDefault();
+      isErasingRef.current = true;
+      eraseSwipeSnapshotRef.current = false;
+      const stage = stageRef.current;
+      if (stage) {
+        const pos = stage.getPointerPosition();
+        if (pos) {
+          let node: Konva.Node | null = stage.getIntersection(pos);
+          while (node && node !== stage) {
+            const id = node.id();
+            if (id && eraseObjectById(id, true)) {
+              eraseSwipeSnapshotRef.current = true;
+              break;
+            }
+            node = node.getParent();
+          }
+        }
+      }
+      return;
+    }
+
     // Did user tap an existing map object? (Bubble check handled inside MapObjectNode)
     const clickedEmpty =
       e.target === e.target.getStage() || e.target.name() === 'draw-bg';
@@ -719,7 +746,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     // ========== CONTINUOUS SYMBOL TOOL ==========
     if (toolMode === 'SYMBOL') {
       const meta = SYMBOL_LIBRARY.find((m) => m.kind === activeSymbolKind);
-      const symSize = meta?.defaultSize || 28;
+      const symSize = activeSymbolSize || meta?.defaultSize || 28;
       const sp = clampToDrawArea(sx, sy, symSize / 2);
       const sym: SymbolObject = {
         id: generateId('sym'),
@@ -728,7 +755,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         x: sp.x,
         y: sp.y,
         size: symSize,
-        label: activeSymbolKind === 'settlement' ? 'Settlement' : '',
+        label: '',
         labelFontSize: 11,
         labelDirection: 'ltr',
         rotation: 0,
@@ -826,6 +853,27 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       return;
     }
 
+    // Continuous drag-to-erase across unlocked vector items (single Undo step per swipe)
+    if (toolMode === 'ERASE' && isErasingRef.current) {
+      if ('touches' in e.evt) e.evt.preventDefault();
+      const stage = stageRef.current;
+      if (stage) {
+        const pos = stage.getPointerPosition();
+        if (pos) {
+          let node: Konva.Node | null = stage.getIntersection(pos);
+          while (node && node !== stage) {
+            const id = node.id();
+            if (id && eraseObjectById(id, !eraseSwipeSnapshotRef.current)) {
+              eraseSwipeSnapshotRef.current = true;
+              break;
+            }
+            node = node.getParent();
+          }
+        }
+      }
+      return;
+    }
+
     const pt = getLogicalPointer();
     if (!pt) return;
 
@@ -902,6 +950,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     if (isPanningRef.current) {
       isPanningRef.current = false;
       panStartRef.current = null;
+      return;
+    }
+
+    if (isErasingRef.current) {
+      isErasingRef.current = false;
+      eraseSwipeSnapshotRef.current = false;
       return;
     }
 
@@ -1027,6 +1081,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   // Object callbacks
   const handleSelectObject = useCallback(
     (id: string, additive: boolean) => {
+      if (toolMode === 'ERASE') {
+        eraseObjectById(id, true);
+        return;
+      }
       if (additive) {
         const exists = selectedIds.includes(id);
         setSelectedIds(
@@ -1036,17 +1094,18 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         setSelectedIds([id]);
       }
     },
-    [selectedIds, setSelectedIds]
+    [toolMode, eraseObjectById, selectedIds, setSelectedIds]
   );
 
   const handleDoubleInteract = useCallback(
     (obj: MapObject) => {
+      if (toolMode === 'ERASE') return;
       if (obj.type === 'text' && !obj.locked) {
         setSelectedIds([obj.id]);
         setEditingTextId(obj.id);
       }
     },
-    [setSelectedIds, setEditingTextId]
+    [toolMode, setSelectedIds, setEditingTextId]
   );
 
   const handleObjDragStart = useCallback(
@@ -1408,7 +1467,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                     stroke={lineSettings.stroke}
                     fill={lineSettings.stroke}
                     strokeWidth={lineSettings.strokeWidth}
-                    dash={getDashArray(lineSettings.lineStyle, lineSettings.strokeWidth)}
+                    dash={getDashArray(lineSettings.lineStyle, lineSettings.strokeWidth, lineSettings.kind)}
                     pointerAtBeginning={lineSettings.arrowStart}
                     pointerAtEnding={lineSettings.arrowEnd}
                     tension={lineSettings.tension}
@@ -1419,7 +1478,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                     points={previewLinePoints}
                     stroke={lineSettings.stroke}
                     strokeWidth={lineSettings.strokeWidth}
-                    dash={getDashArray(lineSettings.lineStyle, lineSettings.strokeWidth)}
+                    dash={getDashArray(lineSettings.lineStyle, lineSettings.strokeWidth, lineSettings.kind)}
                     tension={lineSettings.tension}
                     lineCap="round"
                     lineJoin="round"

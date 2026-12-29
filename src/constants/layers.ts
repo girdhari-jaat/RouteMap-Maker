@@ -49,7 +49,8 @@ export function getPageLayerOrder(page: MapPage): LayerGroupId[] {
   for (const id of DEFAULT_LAYER_ORDER) {
     if (!seen.has(id)) result.push(id);
   }
-  return result;
+  // Always keep 'shapes' (Area/background fills) at the very bottom beneath every other layer
+  return ['shapes', ...result.filter((id) => id !== 'shapes')];
 }
 
 export function getLayerGroupState(
@@ -76,6 +77,12 @@ export function getOrderedObjectsForPage(page: MapPage): MapObject[] {
   for (const obj of page.objects) {
     buckets[getObjectLayerGroup(obj)].push(obj);
   }
+  // Ensure Area (polygon) shapes always render behind all other shapes too
+  buckets.shapes.sort((a, b) => {
+    const aPoly = a.type === 'shape' && a.shapeKind === 'polygon' ? 0 : 1;
+    const bPoly = b.type === 'shape' && b.shapeKind === 'polygon' ? 0 : 1;
+    return aPoly - bPoly;
+  });
   const result: MapObject[] = [];
   for (const groupId of order) {
     result.push(...buckets[groupId]);
