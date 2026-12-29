@@ -63,7 +63,8 @@ export type SymbolKind =
   | 'railway'
   | 'tower'
   | 'hotel'
-  | 'transit_point';
+  | 'transit_point'
+  | 'aic_point';
 
 export type ShapeKind =
   | 'rectangle'
@@ -250,6 +251,14 @@ export interface TraceImage {
   name?: string;
 }
 
+export interface LegendItem {
+  id: string;
+  label: string;
+  kind: 'line' | 'symbol';
+  lineKind?: LineKind;
+  symbolKind?: SymbolKind;
+}
+
 export interface MapPage {
   id: string;
   name: string;
@@ -257,6 +266,7 @@ export interface MapPage {
   houseSettings: HouseSettings;
   objects: MapObject[];
   templateOffsets?: Partial<TemplateOffsets>;
+  legendItems?: LegendItem[];
   layerOrder?: LayerGroupId[];
   layerState?: Partial<Record<LayerGroupId, LayerGroupState>>;
   suppressedFootprints?: string[];

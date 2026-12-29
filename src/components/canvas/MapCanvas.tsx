@@ -124,6 +124,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const dragMoveSnapshotDone = useRef(false);
   const isErasingRef = useRef(false);
   const eraseSwipeSnapshotRef = useRef(false);
+  // Ref-backed multi-point line state for instant, zero-drop touch drag-to-draw
+  const drawingLinePointsRef = useRef<number[]>([]);
+  const isDraggingLineRef = useRef(false);
+  const lineDragStartPtRef = useRef<{ x: number; y: number } | null>(null);
+  const lineDragMovedRef = useRef(false);
+  const lastLineDragPtRef = useRef<{ x: number; y: number } | null>(null);
 
   // Store selectors
   const project = useEditorStore((s) => s.project);
@@ -147,6 +153,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const setSelectedIds = useEditorStore((s) => s.setSelectedIds);
   const setEditingTextId = useEditorStore((s) => s.setEditingTextId);
   const setEditingTemplateField = useEditorStore((s) => s.setEditingTemplateField);
+  const setEditingLegendSlot = useEditorStore((s) => s.setEditingLegendSlot);
   const setContextMenu = useEditorStore((s) => s.setContextMenu);
   const closeContextMenu = useEditorStore((s) => s.closeContextMenu);
   const eraseObjectById = useEditorStore((s) => s.eraseObjectById);
@@ -316,6 +323,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
 
   // Cancel active in-progress drawing when switching tools or pages
   useEffect(() => {
+    drawingLinePointsRef.current = [];
+    isDraggingLineRef.current = false;
+    lineDragStartPtRef.current = null;
+    lineDragMovedRef.current = false;
+    lastLineDragPtRef.current = null;
     setDrawingLinePoints([]);
     setDrawingPolygonPoints([]);
     setHoverPoint(null);
@@ -371,8 +383,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   useEffect(() => {
     if (editingSymbolId && symbolInputRef.current) {
       const t = window.setTimeout(() => {
-        symbolInputRef.current?.focus();
-        symbolInputRef.current?.select();
+        const el = symbolInputRef.current;
+        if (!el) return;
+        el.focus();
+        const len = el.value.length;
+        el.setSelectionRange(len, len);
       }, 25);
       return () => window.clearTimeout(t);
     }
@@ -380,10 +395,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
 
   // Finish active line or polygon helper
   const finishActiveLine = useCallback(() => {
-    if (drawingLinePoints.length >= 4) {
-      const x0 = drawingLinePoints[0];
-      const y0 = drawingLinePoints[1];
-      const relPoints = drawingLinePoints.map((val, idx) =>
+    const pts = drawingLinePointsRef.current;
+    if (pts.length >= 4) {
+      const x0 = pts[0];
+      const y0 = pts[1];
+      const relPoints = pts.map((val, idx) =>
         idx % 2 === 0 ? val - x0 : val - y0
       );
       const newLine: LineObject = {
@@ -409,9 +425,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       };
       addObject(newLine, true);
     }
+    drawingLinePointsRef.current = [];
+    isDraggingLineRef.current = false;
+    lineDragStartPtRef.current = null;
+    lineDragMovedRef.current = false;
+    lastLineDragPtRef.current = null;
     setDrawingLinePoints([]);
     setHoverPoint(null);
-  }, [drawingLinePoints, lineSettings, addObject]);
+  }, [lineSettings, addObject]);
 
   const finishActivePolygon = useCallback(() => {
     if (drawingPolygonPoints.length >= 6) {
@@ -652,6 +673,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       hadTwoFingersRef.current = true;
       isPanningRef.current = true;
       panStartRef.current = null;
+      isDraggingLineRef.current = false;
+      lineDragStartPtRef.current = null;
+      lineDragMovedRef.current = false;
+      lastLineDragPtRef.current = null;
+      setHoverPoint(null);
       setSelectionBox((prev) => (prev.visible ? { ...prev, visible: false } : prev));
       return;
     }
@@ -811,6 +837,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       const meta = SYMBOL_LIBRARY.find((m) => m.kind === activeSymbolKind);
       const symSize = activeSymbolSize || meta?.defaultSize || 28;
       const sp = clampToDrawArea(sx, sy, symSize / 2);
+      const defaultBadgePrefix =
+        activeSymbolKind === 'transit_point'
+          ? 'T-'
+          : activeSymbolKind === 'aic_point'
+            ? 'AIC-'
+            : '';
       const sym: SymbolObject = {
         id: generateId('sym'),
         type: 'symbol',
@@ -818,7 +850,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         x: sp.x,
         y: sp.y,
         size: symSize,
-        label: '',
+        label: defaultBadgePrefix,
         labelFontSize: 11,
         labelDirection: 'ltr',
         rotation: 0,
@@ -829,7 +861,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         locked: false,
       };
       addObject(sym, true);
-      if (sym.symbolKind === 'transit_point') {
+      if (sym.symbolKind === 'transit_point' || sym.symbolKind === 'aic_point') {
         setSelectedIds([sym.id]);
         setEditingSymbolId(sym.id);
       }
@@ -846,11 +878,36 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         setFreehandPoints([fp.x, fp.y]);
         return;
       }
-      if (isDoubleTap && drawingLinePoints.length >= 4) {
+      const existing = drawingLinePointsRef.current;
+      if (isDoubleTap && existing.length >= 4) {
         finishActiveLine();
         return;
       }
-      setDrawingLinePoints((prev) => [...prev, clampedPt.x, clampedPt.y]);
+      const continueThreshold = Math.min(
+        28,
+        Math.max(10, 12 / Math.max(0.3, liveTransformRef.current.zoom))
+      );
+      const isContinuingFromLast =
+        existing.length >= 2 &&
+        Math.hypot(
+          clampedPt.x - existing[existing.length - 2],
+          clampedPt.y - existing[existing.length - 1]
+        ) <= continueThreshold;
+
+      if (!isContinuingFromLast) {
+        const nextPts = [...existing, clampedPt.x, clampedPt.y];
+        drawingLinePointsRef.current = nextPts;
+        setDrawingLinePoints(nextPts);
+        lineDragStartPtRef.current = clampedPt;
+      } else {
+        lineDragStartPtRef.current = {
+          x: existing[existing.length - 2],
+          y: existing[existing.length - 1],
+        };
+      }
+      isDraggingLineRef.current = true;
+      lineDragMovedRef.current = false;
+      lastLineDragPtRef.current = clampedPt;
       setHoverPoint({ x: clampedPt.x, y: clampedPt.y });
       return;
     }
@@ -979,7 +1036,15 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         });
         return;
       }
-      if (drawingLinePoints.length > 0) {
+      if (drawingLinePointsRef.current.length > 0) {
+        if (isDraggingLineRef.current) {
+          if ('touches' in e.evt) e.evt.preventDefault();
+          const start = lineDragStartPtRef.current;
+          if (start && Math.hypot(clampedHover.x - start.x, clampedHover.y - start.y) >= 6) {
+            lineDragMovedRef.current = true;
+          }
+          lastLineDragPtRef.current = clampedHover;
+        }
         setHoverPoint(clampedHover);
       }
       return;
@@ -1061,6 +1126,30 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         setSelectedIds(picked);
       }
       setSelectionBox({ visible: false, x1: 0, y1: 0, x2: 0, y2: 0 });
+      return;
+    }
+
+    if (toolMode === 'LINE' && isDraggingLineRef.current) {
+      const moved = lineDragMovedRef.current;
+      const endPt = lastLineDragPtRef.current;
+      isDraggingLineRef.current = false;
+      lineDragStartPtRef.current = null;
+      lineDragMovedRef.current = false;
+      lastLineDragPtRef.current = null;
+      if (moved && endPt) {
+        const existing = drawingLinePointsRef.current;
+        if (existing.length >= 2) {
+          const lx = existing[existing.length - 2];
+          const ly = existing[existing.length - 1];
+          if (Math.hypot(endPt.x - lx, endPt.y - ly) >= 6) {
+            const nextPts = [...existing, endPt.x, endPt.y];
+            drawingLinePointsRef.current = nextPts;
+            setDrawingLinePoints(nextPts);
+          }
+        }
+        // Clear dangling rubber-band preview after drag-release so committed points match what user sees
+        setHoverPoint(null);
+      }
       return;
     }
 
@@ -1197,8 +1286,19 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       if (obj.type === 'text' && !obj.locked) {
         setSelectedIds([obj.id]);
         setEditingTextId(obj.id);
-      } else if (obj.type === 'symbol' && obj.symbolKind === 'transit_point' && !obj.locked) {
+      } else if (
+        obj.type === 'symbol' &&
+        (obj.symbolKind === 'transit_point' || obj.symbolKind === 'aic_point') &&
+        !obj.locked
+      ) {
         setSelectedIds([obj.id]);
+        if (!(obj.label || '').trim()) {
+          updateObject(
+            obj.id,
+            { label: obj.symbolKind === 'aic_point' ? 'AIC-' : 'T-' },
+            false
+          );
+        }
         setEditingSymbolId(obj.id);
       }
     },
@@ -1389,7 +1489,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const editingTeamSymbolObj = useMemo(() => {
     if (!editingSymbolId) return null;
     const obj = activePage.objects.find((o) => o.id === editingSymbolId);
-    return obj && obj.type === 'symbol' && obj.symbolKind === 'transit_point' ? obj : null;
+    return obj &&
+      obj.type === 'symbol' &&
+      (obj.symbolKind === 'transit_point' || obj.symbolKind === 'aic_point')
+      ? obj
+      : null;
   }, [editingSymbolId, activePage.objects]);
 
   const commitTextEdit = () => {
@@ -1446,6 +1550,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         onTouchStart={handleStageMouseDown}
         onTouchMove={handleStageMouseMove}
         onTouchEnd={handleStageMouseUp}
+        onTouchCancel={handleStageMouseUp}
       >
         {/* Base Layer: White A4 Shadow + Permanent Template + Hit Background */}
         <Layer name="template-layer">
@@ -1465,10 +1570,16 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
             autoHouseCount={autoHouseCount}
             autoSchMCount={autoSchMCount}
             offsets={activePage.templateOffsets}
+            legendItems={activePage.legendItems}
             unlocked={templateUnlocked}
             onEditField={(edit) => {
               setEditingTextId(null);
               setEditingTemplateField(edit);
+            }}
+            onEditLegendItem={(slotIdx) => {
+              setEditingTextId(null);
+              setEditingTemplateField(null);
+              setEditingLegendSlot(slotIdx);
             }}
             onOffsetChange={updateTemplateOffset}
           />
@@ -1845,6 +1956,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                 autoHouseCount={countHouses(exportPageState)}
                 autoSchMCount={countSchoolsAndMadarsas(exportPageState)}
                 offsets={exportPageState.templateOffsets}
+                legendItems={exportPageState.legendItems}
                 unlocked={false}
                 onEditField={() => {}}
                 onOffsetChange={() => {}}
@@ -1942,6 +2054,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
           <button
             type="button"
             onClick={() => {
+              drawingLinePointsRef.current = [];
+              isDraggingLineRef.current = false;
+              lineDragStartPtRef.current = null;
+              lineDragMovedRef.current = false;
+              lastLineDragPtRef.current = null;
               setDrawingLinePoints([]);
               setDrawingPolygonPoints([]);
               setHoverPoint(null);
@@ -2029,12 +2146,15 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
               fontWeight: editingTextObj.fontStyle.includes('bold') ? 700 : 400,
               fontStyle: editingTextObj.fontStyle.includes('italic') ? 'italic' : 'normal',
               color: editingTextObj.fill,
+              backgroundColor: editingTextObj.showBackground
+                ? editingTextObj.backgroundColor || '#ffffff'
+                : 'rgba(255, 255, 255, 0.95)',
               width: `${Math.max(150, editingTextObj.width * zoom)}px`,
               minHeight: `${Math.max(38, editingTextObj.fontSize * zoom * 2.2)}px`,
               textAlign: editingTextObj.direction === 'rtl' ? 'right' : editingTextObj.align,
               lineHeight: editingTextObj.direction === 'rtl' ? 1.7 : 1.3,
             }}
-            className="bg-white/95 border-2 border-blue-600 rounded px-2 py-1 shadow-lg outline-none resize"
+            className="border-2 border-blue-600 rounded px-2 py-1 shadow-lg outline-none resize"
           />
           <div className="flex items-center gap-1 mt-1">
             <button
@@ -2069,68 +2189,94 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         </div>
       )}
 
-      {/* Inline Team Number Editor Overlay for Team (T) Symbol */}
-      {editingTeamSymbolObj && (
-        <div
-          className="absolute z-30 no-print"
-          style={{
-            left: Math.max(
-              8,
-              Math.min(
-                editingTeamSymbolObj.x * zoom + panX - 75,
-                viewportSize.width - 210
-              )
-            ),
-            top: Math.max(8, editingTeamSymbolObj.y * zoom + panY + 22),
-          }}
-        >
-          <div className="flex items-center gap-1 bg-white border-2 border-teal-600 rounded-lg shadow-xl p-1">
-            <span className="text-[10px] font-bold text-teal-700 px-1 whitespace-nowrap">
-              Team #
-            </span>
-            <input
-              ref={symbolInputRef}
-              type="text"
-              autoCapitalize="words"
-              value={editingTeamSymbolObj.label || ''}
-              placeholder="T-1, T18"
-              onChange={(e) => {
-                const target = e.currentTarget;
-                if ((e.nativeEvent as InputEvent).isComposing) {
-                  updateObject(editingTeamSymbolObj.id, { label: target.value }, false);
-                } else {
+      {/* Inline Team / AIC Number Editor Overlay */}
+      {editingTeamSymbolObj && (() => {
+        const isAicBadge = editingTeamSymbolObj.symbolKind === 'aic_point';
+        const defaultPrefix = isAicBadge ? 'AIC-' : 'T-';
+        const clearBarePrefix = () => {
+          if ((editingTeamSymbolObj.label || '').trim() === defaultPrefix) {
+            updateObject(editingTeamSymbolObj.id, { label: '' }, false);
+          }
+          setEditingSymbolId(null);
+        };
+        return (
+          <div
+            className="absolute z-30 no-print"
+            style={{
+              left: Math.max(
+                8,
+                Math.min(
+                  editingTeamSymbolObj.x * zoom + panX - 75,
+                  viewportSize.width - 210
+                )
+              ),
+              top: Math.max(8, editingTeamSymbolObj.y * zoom + panY + 22),
+            }}
+          >
+            <div
+              className={`flex items-center gap-1 bg-white border-2 rounded-lg shadow-xl p-1 ${
+                isAicBadge ? 'border-orange-600' : 'border-teal-600'
+              }`}
+            >
+              <span
+                className={`text-[10px] font-bold px-1 whitespace-nowrap ${
+                  isAicBadge ? 'text-orange-700' : 'text-teal-700'
+                }`}
+              >
+                {isAicBadge ? 'AIC #' : 'Team #'}
+              </span>
+              <input
+                ref={symbolInputRef}
+                type="text"
+                autoCapitalize="words"
+                value={editingTeamSymbolObj.label ?? defaultPrefix}
+                placeholder={isAicBadge ? 'AIC-1, AIC-2' : 'T-1, T-2'}
+                onChange={(e) => {
+                  const target = e.currentTarget;
+                  if ((e.nativeEvent as InputEvent).isComposing) {
+                    updateObject(editingTeamSymbolObj.id, { label: target.value }, false);
+                  } else {
+                    applyCapitalizeWithCursor(target, target.value, (val) =>
+                      updateObject(editingTeamSymbolObj.id, { label: val }, false)
+                    );
+                  }
+                }}
+                onCompositionEnd={(e) => {
+                  const target = e.currentTarget;
                   applyCapitalizeWithCursor(target, target.value, (val) =>
                     updateObject(editingTeamSymbolObj.id, { label: val }, false)
                   );
-                }
-              }}
-              onCompositionEnd={(e) => {
-                const target = e.currentTarget;
-                applyCapitalizeWithCursor(target, target.value, (val) =>
-                  updateObject(editingTeamSymbolObj.id, { label: val }, false)
-                );
-              }}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === 'Escape') {
-                  setEditingSymbolId(null);
-                }
-              }}
-              onBlur={() => setEditingSymbolId(null)}
-              className="w-24 px-2 py-1 text-xs font-bold text-blue-700 bg-slate-50 rounded outline-none border border-slate-200 focus:border-teal-600"
-            />
-            <button
-              type="button"
-              onMouseDown={(e) => {
-                e.preventDefault();
-                setEditingSymbolId(null);
-              }}
-              className="px-2 py-1 text-[11px] font-semibold bg-teal-600 text-white rounded hover:bg-teal-700 cursor-pointer"
-            >
-              OK
-            </button>
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === 'Escape') {
+                    clearBarePrefix();
+                  }
+                }}
+                onBlur={clearBarePrefix}
+                className={`w-24 px-2 py-1 text-xs font-bold bg-slate-50 rounded outline-none border border-slate-200 ${
+                  isAicBadge
+                    ? 'text-orange-700 focus:border-orange-600'
+                    : 'text-blue-700 focus:border-teal-600'
+                }`}
+              />
+              <button
+                type="button"
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  clearBarePrefix();
+                }}
+                className={`px-2 py-1 text-[11px] font-semibold text-white rounded cursor-pointer ${
+                  isAicBadge
+                    ? 'bg-orange-600 hover:bg-orange-700'
+                    : 'bg-teal-600 hover:bg-teal-700'
+                }`}
+              >
+                OK
+              </button>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
       {/* Inline Template Field Editor Overlay */}
       {editingTemplateField && editingTemplateField.field === 'direction' && (

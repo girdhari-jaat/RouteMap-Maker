@@ -516,6 +516,34 @@ export const SymbolSvg: React.FC<{ kind: SymbolKind; size?: number }> = ({
         </svg>
       );
 
+    case 'aic_point':
+      return (
+        <svg width={size} height={size} viewBox="0 0 32 32" fill="none">
+          <rect
+            x="1.5"
+            y="5"
+            width="29"
+            height="22"
+            rx="11"
+            fill="#ea580c"
+            stroke="#9a3412"
+            strokeWidth="1.8"
+          />
+          <text
+            x="16"
+            y="16.5"
+            textAnchor="middle"
+            dominantBaseline="central"
+            fill="#ffffff"
+            fontSize="10.5"
+            fontWeight="700"
+            fontFamily="DM Sans, sans-serif"
+          >
+            AIC
+          </text>
+        </svg>
+      );
+
     case 'canal':
       return (
         <svg width={size} height={size} viewBox="0 0 36 24" fill="none">

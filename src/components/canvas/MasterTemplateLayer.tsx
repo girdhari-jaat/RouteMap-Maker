@@ -4,16 +4,17 @@ import {
   DEFAULT_TEMPLATE_OFFSETS,
   HEADER_PANEL_SIZE,
   INFO_PANEL_SIZE,
-  LEGEND_ITEMS,
   LEGEND_PANEL_SIZE,
   LINE_PRESETS,
   PAGE_HEIGHT,
   PAGE_MARGIN,
   PAGE_WIDTH,
   TEMPLATE_COLORS,
+  getPageLegendItems,
 } from '../../constants/template';
 import {
   ActiveTemplateEdit,
+  LegendItem,
   MapDirection,
   TemplateFields,
   TemplateOffsets,
@@ -25,8 +26,10 @@ interface MasterTemplateLayerProps {
   autoHouseCount: number;
   autoSchMCount: number;
   offsets?: Partial<TemplateOffsets>;
+  legendItems?: LegendItem[];
   unlocked: boolean;
   onEditField: (edit: ActiveTemplateEdit) => void;
+  onEditLegendItem?: (slotIndex: number) => void;
   onOffsetChange: (key: keyof TemplateOffsets, x: number, y: number) => void;
   isExporting?: boolean;
 }
@@ -37,8 +40,10 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
     autoHouseCount,
     autoSchMCount,
     offsets,
+    legendItems,
     unlocked,
     onEditField,
+    onEditLegendItem,
     onOffsetChange,
     isExporting = false,
   }) => {
@@ -46,6 +51,7 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
     const compassPos = offsets?.compass || DEFAULT_TEMPLATE_OFFSETS.compass;
     const legendPos = offsets?.legend || DEFAULT_TEMPLATE_OFFSETS.legend;
     const headerPos = offsets?.header || DEFAULT_TEMPLATE_OFFSETS.header;
+    const activeLegendItems = getPageLegendItems(legendItems);
 
     const displayedHouses =
       fields.housesOverride.trim() !== ''
@@ -246,8 +252,8 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
                     width={INFO_PANEL_SIZE.width - 14}
                     height={rowHeight}
                     text={row.value ? `U.C ${row.value}` : 'U.C:'}
-                    fontSize={12.5}
-                    fontStyle="normal"
+                    fontSize={14.5}
+                    fontStyle="bold"
                     fontFamily="DM Sans, Noto Sans Arabic, sans-serif"
                     fill={row.value ? TEMPLATE_COLORS.titleBlue : '#475569'}
                     verticalAlign="middle"
@@ -288,6 +294,7 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
           x={legendPos.x}
           y={legendPos.y}
           draggable={unlocked && !isExporting}
+          dragDistance={10}
           onDragEnd={(e) => onOffsetChange('legend', e.target.x(), e.target.y())}
         >
           <Rect
@@ -302,14 +309,59 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
             listening={false}
           />
 
-          {LEGEND_ITEMS.map((item, idx) => {
+          {activeLegendItems.map((item, idx) => {
             const cy = 19 + idx * legendRowHeight;
+            const rowInteractive = unlocked && !isExporting;
             return (
-              <Group key={item.id} listening={false}>
+              <Group
+                key={`${idx}-${item.id}`}
+                listening={rowInteractive}
+                onClick={(e) => {
+                  if (!rowInteractive) return;
+                  e.cancelBubble = true;
+                  onEditLegendItem?.(idx);
+                }}
+                onTap={(e) => {
+                  if (!rowInteractive) return;
+                  e.cancelBubble = true;
+                  onEditLegendItem?.(idx);
+                }}
+                onMouseEnter={(e) => {
+                  if (!rowInteractive) return;
+                  const stage = e.target.getStage();
+                  if (stage) stage.container().style.cursor = 'pointer';
+                }}
+                onMouseLeave={(e) => {
+                  if (!rowInteractive) return;
+                  const stage = e.target.getStage();
+                  if (stage) stage.container().style.cursor = '';
+                }}
+              >
+                {rowInteractive && (
+                  <>
+                    <Rect
+                      x={2}
+                      y={cy - legendRowHeight / 2}
+                      width={LEGEND_PANEL_SIZE.width - 4}
+                      height={legendRowHeight}
+                      fill="rgba(255,255,255,0.01)"
+                    />
+                    {idx > 0 && (
+                      <Line
+                        points={[4, cy - legendRowHeight / 2, LEGEND_PANEL_SIZE.width - 4, cy - legendRowHeight / 2]}
+                        stroke="#fdba74"
+                        strokeWidth={0.7}
+                        dash={[3, 3]}
+                        listening={false}
+                      />
+                    )}
+                  </>
+                )}
+
                 {item.kind === 'line' && item.lineKind && (() => {
                   if (item.lineKind === 'road') {
                     return (
-                      <Group>
+                      <Group listening={false}>
                         <Rect x={10} y={cy - 5.5} width={46} height={11} fill="#4f6372" />
                         <Line points={[10, cy - 4, 56, cy - 4]} stroke="#f8fafc" strokeWidth={0.9} />
                         <Line points={[10, cy + 4, 56, cy + 4]} stroke="#f8fafc" strokeWidth={0.9} />
@@ -319,16 +371,62 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
                   }
                   if (item.lineKind === 'street') {
                     return (
-                      <Group>
+                      <Group listening={false}>
                         <Line points={[10, cy, 56, cy]} stroke="#ea580c" strokeWidth={8} lineCap="round" />
                         <Line points={[10, cy, 56, cy]} stroke="#fde047" strokeWidth={5.6} lineCap="round" />
+                      </Group>
+                    );
+                  }
+                  if (item.lineKind === 'watercourse') {
+                    return (
+                      <Group listening={false}>
+                        <Rect x={10} y={cy - 5} width={46} height={10} cornerRadius={2} fill="#8c6239" />
+                        <Rect x={10} y={cy - 3} width={46} height={6} fill="#67e8f9" />
+                        <Line points={[11, cy, 55, cy]} stroke="#ecfeff" strokeWidth={1.1} dash={[5, 5]} lineCap="round" />
+                      </Group>
+                    );
+                  }
+                  if (item.lineKind === 'canal') {
+                    return (
+                      <Group listening={false}>
+                        <Rect x={10} y={cy - 5} width={46} height={10} cornerRadius={4} fill="#1d4ed8" />
+                        <Rect x={11} y={cy - 3} width={44} height={6} cornerRadius={3} fill="#93c5fd" />
+                        <Line points={[13, cy, 53, cy]} stroke="#eff6ff" strokeWidth={1.1} dash={[7, 6]} lineCap="round" />
+                      </Group>
+                    );
+                  }
+                  if (item.lineKind === 'railway') {
+                    return (
+                      <Group listening={false}>
+                        {[14, 21, 28, 35, 42, 49].map((tx) => (
+                          <Line
+                            key={tx}
+                            points={[tx, cy - 5.5, tx, cy + 5.5]}
+                            stroke="#111827"
+                            strokeWidth={1.3}
+                            lineCap="round"
+                          />
+                        ))}
+                        <Line points={[10, cy - 3, 56, cy - 3]} stroke="#111827" strokeWidth={1.5} lineCap="round" />
+                        <Line points={[10, cy + 3, 56, cy + 3]} stroke="#111827" strokeWidth={1.5} lineCap="round" />
+                      </Group>
+                    );
+                  }
+                  if (item.lineKind === 'double_arrow') {
+                    const p = LINE_PRESETS.double_arrow;
+                    return (
+                      <Group listening={false}>
+                        <Line points={[13, cy - 3.2, 49, cy - 3.2]} stroke={p.stroke} strokeWidth={2.2} lineCap="round" />
+                        <Path data={`M 47.5 ${cy - 5.6} L 53.5 ${cy - 3.2} L 47.5 ${cy - 0.8} Z`} fill={p.stroke} />
+                        <Line points={[17, cy + 3.2, 53, cy + 3.2]} stroke={p.stroke} strokeWidth={2.2} lineCap="round" />
+                        <Path data={`M 18.5 ${cy + 0.8} L 12.5 ${cy + 3.2} L 18.5 ${cy + 5.6} Z`} fill={p.stroke} />
                       </Group>
                     );
                   }
                   const preset = LINE_PRESETS[item.lineKind];
                   const legendStrokeW = item.lineKind === 'uc_boundary' ? 4 : Math.min(7, preset.strokeWidth);
                   return (
-                    <Group>
+                    <Group listening={false}>
                       <Line
                         points={[10, cy, preset.arrowEnd ? 49 : 56, cy]}
                         stroke={preset.stroke}
@@ -347,7 +445,7 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
                 })()}
 
                 {item.kind === 'symbol' && item.symbolKind && (
-                  <Group x={32} y={cy}>
+                  <Group x={32} y={cy} listening={false}>
                     <KonvaSymbolGraphic kind={item.symbolKind} size={22} />
                   </Group>
                 )}
@@ -365,6 +463,7 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
                   verticalAlign="middle"
                   wrap="none"
                   ellipsis
+                  listening={false}
                 />
               </Group>
             );

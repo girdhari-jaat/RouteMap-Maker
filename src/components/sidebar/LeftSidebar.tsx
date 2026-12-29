@@ -30,6 +30,7 @@ import {
   LINE_PRESETS,
   MAP_SWATCHES,
   SYMBOL_LIBRARY,
+  TEXT_BG_SWATCHES,
 } from '../../constants/template';
 import {
   LAYER_GROUP_META,
@@ -319,20 +320,77 @@ export const LeftSidebar: React.FC<LeftSidebarProps> = ({
                 </button>
               </div>
 
-              <div className="flex flex-wrap gap-1">
-                {MAP_SWATCHES.slice(0, 10).map((c) => (
+              <div>
+                <div className="text-[10px] text-slate-500 mb-1">Font Color</div>
+                <div className="flex flex-wrap gap-1">
+                  {MAP_SWATCHES.slice(0, 10).map((c) => (
+                    <button
+                      key={c}
+                      onClick={() => updateTextSettings({ fill: c })}
+                      className={`w-4 h-4 rounded-sm border cursor-pointer ${
+                        textSettings.fill === c
+                          ? 'border-blue-600 ring-1 ring-blue-500'
+                          : 'border-slate-300'
+                      }`}
+                      style={{ backgroundColor: c }}
+                      title={c}
+                    />
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[10px] text-slate-500 mb-1">Background</div>
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
-                    key={c}
-                    onClick={() => updateTextSettings({ fill: c })}
-                    className={`w-4 h-4 rounded-sm border cursor-pointer ${
-                      textSettings.fill === c
+                    type="button"
+                    onClick={() => updateTextSettings({ showBackground: false })}
+                    className={`w-5 h-5 rounded-sm border overflow-hidden cursor-pointer ${
+                      !textSettings.showBackground
                         ? 'border-blue-600 ring-1 ring-blue-500'
                         : 'border-slate-300'
                     }`}
-                    style={{ backgroundColor: c }}
-                    title={c}
-                  />
-                ))}
+                    title="Transparent (Default)"
+                  >
+                    <svg viewBox="0 0 16 16" className="w-full h-full">
+                      <rect width="16" height="16" fill="#ffffff" />
+                      <path d="M0 0h8v8H0zm8 8h8v8H8z" fill="#e2e8f0" />
+                      <line
+                        x1="2"
+                        y1="14"
+                        x2="14"
+                        y2="2"
+                        stroke="#ef4444"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </button>
+                  {TEXT_BG_SWATCHES.map((bg) => {
+                    const active =
+                      textSettings.showBackground &&
+                      textSettings.backgroundColor === bg.value;
+                    return (
+                      <button
+                        key={bg.value}
+                        type="button"
+                        onClick={() =>
+                          updateTextSettings({
+                            showBackground: true,
+                            backgroundColor: bg.value,
+                          })
+                        }
+                        className={`w-5 h-5 rounded-sm border cursor-pointer ${
+                          active
+                            ? 'border-blue-600 ring-1 ring-blue-500'
+                            : 'border-slate-300'
+                        }`}
+                        style={{ backgroundColor: bg.value }}
+                        title={bg.label}
+                      />
+                    );
+                  })}
+                </div>
               </div>
               <p className="text-[10px] text-slate-500 leading-snug">
                 Tap canvas repeatedly to add text boxes. Tool stays active.

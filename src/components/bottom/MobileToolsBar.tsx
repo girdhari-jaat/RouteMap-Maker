@@ -18,6 +18,7 @@ import {
   LINE_PRESETS,
   MAP_SWATCHES,
   SYMBOL_LIBRARY,
+  TEXT_BG_SWATCHES,
 } from '../../constants/template';
 import {
   ShapeKind,
@@ -253,87 +254,145 @@ export const MobileToolsBar: React.FC = () => {
             )}
 
             {toolMode === 'TEXT' && (
-              <>
-                <div className="flex items-center rounded-lg bg-white border border-slate-200 shrink-0 overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateTextSettings({
-                        direction: 'ltr',
-                        align: 'left',
-                        fontFamily: '"DM Sans", sans-serif',
-                      })
-                    }
-                    className={`px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
-                      textSettings.direction === 'ltr'
-                        ? 'bg-blue-700 text-white'
-                        : 'text-slate-700'
-                    }`}
-                  >
-                    EN
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateTextSettings({
-                        direction: 'rtl',
-                        align: 'right',
-                        fontFamily: '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif',
-                      })
-                    }
-                    className={`px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer ${
-                      textSettings.direction === 'rtl'
-                        ? 'bg-blue-700 text-white'
-                        : 'text-slate-700'
-                    }`}
-                  >
-                    اردو
-                  </button>
+              <div className="flex flex-col gap-1.5 w-full">
+                <div className="flex items-center gap-1.5 phone-landscape:flex-wrap">
+                  <div className="flex items-center rounded-lg bg-white border border-slate-200 shrink-0 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateTextSettings({
+                          direction: 'ltr',
+                          align: 'left',
+                          fontFamily: '"DM Sans", sans-serif',
+                        })
+                      }
+                      className={`px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                        textSettings.direction === 'ltr'
+                          ? 'bg-blue-700 text-white'
+                          : 'text-slate-700'
+                      }`}
+                    >
+                      EN
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateTextSettings({
+                          direction: 'rtl',
+                          align: 'right',
+                          fontFamily: '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif',
+                        })
+                      }
+                      className={`px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                        textSettings.direction === 'rtl'
+                          ? 'bg-blue-700 text-white'
+                          : 'text-slate-700'
+                      }`}
+                    >
+                      اردو
+                    </button>
+                  </div>
+                  <div className="flex items-center rounded-lg bg-white border border-slate-200 shrink-0 overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateTextSettings({
+                          fontSize: Math.max(8, textSettings.fontSize - 2),
+                        })
+                      }
+                      className="px-2 py-1 text-xs font-bold text-slate-700 active:bg-slate-100 cursor-pointer"
+                    >
+                      −
+                    </button>
+                    <span className="px-1 text-[11px] font-semibold text-slate-800 tabular-nums">
+                      {textSettings.fontSize}px
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateTextSettings({
+                          fontSize: Math.min(72, textSettings.fontSize + 2),
+                        })
+                      }
+                      className="px-2 py-1 text-xs font-bold text-slate-700 active:bg-slate-100 cursor-pointer"
+                    >
+                      +
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1 phone-landscape:flex-wrap">
+                    {MAP_SWATCHES.slice(0, 6).map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        onClick={() => updateTextSettings({ fill: hex })}
+                        className={`w-5 h-5 rounded-full border shrink-0 cursor-pointer ${
+                          textSettings.fill === hex
+                            ? 'border-blue-600 ring-2 ring-blue-200'
+                            : 'border-slate-300'
+                        }`}
+                        style={{ backgroundColor: hex }}
+                        aria-label={`Text color ${hex}`}
+                      />
+                    ))}
+                  </div>
                 </div>
-                <div className="flex items-center rounded-lg bg-white border border-slate-200 shrink-0 overflow-hidden">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      updateTextSettings({
-                        fontSize: Math.max(8, textSettings.fontSize - 2),
-                      })
-                    }
-                    className="px-2.5 py-1.5 text-xs font-bold text-slate-700 active:bg-slate-100 cursor-pointer"
-                  >
-                    −
-                  </button>
-                  <span className="px-1.5 text-[11px] font-semibold text-slate-800 tabular-nums">
-                    {textSettings.fontSize}px
+
+                <div className="flex items-center gap-1.5 phone-landscape:flex-wrap">
+                  <span className="text-[10px] font-semibold text-slate-500 shrink-0">
+                    BG:
                   </span>
                   <button
                     type="button"
-                    onClick={() =>
-                      updateTextSettings({
-                        fontSize: Math.min(72, textSettings.fontSize + 2),
-                      })
-                    }
-                    className="px-2.5 py-1.5 text-xs font-bold text-slate-700 active:bg-slate-100 cursor-pointer"
+                    onClick={() => updateTextSettings({ showBackground: false })}
+                    className={`w-6 h-6 rounded-full border overflow-hidden shrink-0 cursor-pointer ${
+                      !textSettings.showBackground
+                        ? 'border-blue-600 ring-2 ring-blue-200'
+                        : 'border-slate-300'
+                    }`}
+                    title="Transparent (Default)"
+                    aria-label="Transparent background"
                   >
-                    +
+                    <svg viewBox="0 0 16 16" className="w-full h-full">
+                      <rect width="16" height="16" fill="#ffffff" />
+                      <path d="M0 0h8v8H0zm8 8h8v8H8z" fill="#e2e8f0" />
+                      <line
+                        x1="2"
+                        y1="14"
+                        x2="14"
+                        y2="2"
+                        stroke="#ef4444"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                      />
+                    </svg>
                   </button>
+                  {TEXT_BG_SWATCHES.map((bg) => {
+                    const active =
+                      textSettings.showBackground &&
+                      textSettings.backgroundColor === bg.value;
+                    return (
+                      <button
+                        key={bg.value}
+                        type="button"
+                        onClick={() =>
+                          updateTextSettings({
+                            showBackground: true,
+                            backgroundColor: bg.value,
+                          })
+                        }
+                        className={`w-6 h-6 rounded-full border shrink-0 cursor-pointer ${
+                          active
+                            ? 'border-blue-600 ring-2 ring-blue-200'
+                            : 'border-slate-300'
+                        }`}
+                        style={{ backgroundColor: bg.value }}
+                        title={bg.label}
+                        aria-label={`Background ${bg.label}`}
+                      />
+                    );
+                  })}
                 </div>
-                <div className="contents phone-landscape:flex phone-landscape:flex-wrap phone-landscape:gap-1.5">
-                  {MAP_SWATCHES.slice(0, 6).map((hex) => (
-                    <button
-                      key={hex}
-                      type="button"
-                      onClick={() => updateTextSettings({ fill: hex })}
-                      className={`w-6 h-6 rounded-full border shrink-0 cursor-pointer ${
-                        textSettings.fill === hex
-                          ? 'border-blue-600 ring-2 ring-blue-200'
-                          : 'border-slate-300'
-                      }`}
-                      style={{ backgroundColor: hex }}
-                      aria-label={`Text color ${hex}`}
-                    />
-                  ))}
-                </div>
-              </>
+              </div>
             )}
           </div>
 

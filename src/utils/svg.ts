@@ -12,7 +12,6 @@ import {
   DRAW_AREA,
   HEADER_PANEL_SIZE,
   INFO_PANEL_SIZE,
-  LEGEND_ITEMS,
   LEGEND_PANEL_SIZE,
   LINE_PRESETS,
   PAGE_HEIGHT,
@@ -21,6 +20,7 @@ import {
   TEMPLATE_COLORS,
   getCompassOrientation,
   getDashArray,
+  getPageLegendItems,
 } from '../constants/template';
 import {
   HouseObject,
@@ -35,6 +35,7 @@ import {
 } from '../types/map';
 import { countHouses, countSchoolsAndMadarsas } from '../store/useEditorStore';
 import { generateId } from './id';
+import { measureTextBackgroundBox } from './text';
 import {
   computeDoubleArrowTracks,
   computeOffsetPolylines,
@@ -52,6 +53,82 @@ function escXml(str: string): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&apos;');
+}
+
+function toHexByte(n: number): string {
+  return Math.max(0, Math.min(255, Math.round(n)))
+    .toString(16)
+    .padStart(2, '0');
+}
+
+function normalizeSvgPaint(rawColor: string | undefined): { color: string; opacity?: number } {
+  const trimmed = (rawColor || '').trim();
+  if (!trimmed || trimmed === 'none' || trimmed === 'transparent') {
+    return { color: 'none' };
+  }
+  const rgbaMatch = trimmed.match(
+    /^rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)(?:\s*,\s*([0-9.]+))?\s*\)$/i
+  );
+  if (rgbaMatch) {
+    const r = Number(rgbaMatch[1]);
+    const g = Number(rgbaMatch[2]);
+    const b = Number(rgbaMatch[3]);
+    const a = rgbaMatch[4] !== undefined ? Number(rgbaMatch[4]) : 1;
+    if (a <= 0.001) return { color: 'none' };
+    return {
+      color: `#${toHexByte(r)}${toHexByte(g)}${toHexByte(b)}`,
+      opacity: a < 0.999 ? Math.round(a * 1000) / 1000 : undefined,
+    };
+  }
+  return { color: trimmed };
+}
+
+function svgPaintAttrs(attrName: 'fill' | 'stroke', rawColor: string | undefined): string {
+  const { color, opacity } = normalizeSvgPaint(rawColor);
+  if (color === 'none') return ` ${attrName}="none"`;
+  return ` ${attrName}="${escXml(color)}"${opacity !== undefined ? ` ${attrName}-opacity="${opacity}"` : ''}`;
+}
+
+function renderArrowPolygonFromSegment(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  length: number,
+  width: number,
+  color: string
+): string {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const dist = Math.hypot(dx, dy);
+  if (dist < 0.5) return '';
+  const ux = dx / dist;
+  const uy = dy / dist;
+  const px = -uy;
+  const py = ux;
+  const halfW = width / 2;
+  const bx = x2 - ux * length;
+  const by = y2 - uy * length;
+  const p1 = `${x2.toFixed(2)},${y2.toFixed(2)}`;
+  const p2 = `${(bx + px * halfW).toFixed(2)},${(by + py * halfW).toFixed(2)}`;
+  const p3 = `${(bx - px * halfW).toFixed(2)},${(by - py * halfW).toFixed(2)}`;
+  return `<polygon points="${p1} ${p2} ${p3}"${svgPaintAttrs('fill', color)}/>`;
+}
+
+function trimLineEndForArrow(points: number[], trimLen: number): number[] {
+  if (points.length < 4) return points;
+  const out = [...points];
+  const n = out.length;
+  const x1 = out[n - 4];
+  const y1 = out[n - 3];
+  const x2 = out[n - 2];
+  const y2 = out[n - 1];
+  const dist = Math.hypot(x2 - x1, y2 - y1);
+  if (dist <= trimLen + 1) return out;
+  const ratio = (dist - trimLen) / dist;
+  out[n - 2] = x1 + (x2 - x1) * ratio;
+  out[n - 1] = y1 + (y2 - y1) * ratio;
+  return out;
 }
 
 function renderSymbolSvgBody(
@@ -175,11 +252,11 @@ function renderSymbolSvgBody(
     case 'mmp':
       return `
         <ellipse cx="16" cy="16" rx="15" ry="11" fill="#ffffff" stroke="#1d4ed8" stroke-width="1.6" stroke-dasharray="3 2"/>
-        <path d="M 16 7 L 9.5 17.5 L 22.5 17.5 Z" fill="rgba(234,122,31,0.85)" stroke="#b87344" stroke-width="1"/>
+        <path d="M 16 7 L 9.5 17.5 L 22.5 17.5 Z" fill="#ea7a1f" fill-opacity="0.85" stroke="#b87344" stroke-width="1"/>
         <text x="16" y="23" text-anchor="middle" fill="#1d3c78" font-size="7.2" font-weight="700" font-family="DM Sans, sans-serif">MMP</text>`;
     case 'brick_kiln':
       return `
-        <path d="M 13.2 6.2 C 13.5 3.8 16.5 3.5 19.5 3 C 22 2.6 24.5 2 26.5 2.4 C 24 3.8 21 4.8 18 5.4 C 16 5.8 14.8 6.4 14 7 Z" fill="rgba(107,114,128,0.65)"/>
+        <path d="M 13.2 6.2 C 13.5 3.8 16.5 3.5 19.5 3 C 22 2.6 24.5 2 26.5 2.4 C 24 3.8 21 4.8 18 5.4 C 16 5.8 14.8 6.4 14 7 Z" fill="#6b7280" fill-opacity="0.65"/>
         <path d="M 11.6 22.8 L 12.4 7 L 14.4 7 L 15.2 22.8 Z" fill="#9ca3af" stroke="#4b5563" stroke-width="1" stroke-linejoin="round"/>
         <rect x="12" y="6.6" width="2.8" height="1.2" fill="#6b7280" stroke="#4b5563" stroke-width="0.6"/>
         <rect x="10.2" y="22.8" width="6.4" height="6" fill="#e5e7eb" stroke="#4b5563" stroke-width="1.1"/>
@@ -189,17 +266,17 @@ function renderSymbolSvgBody(
     case 'start_house':
       return `
         <circle cx="16" cy="16" r="13.5" fill="#1129c6"/>
-        <text x="16" y="16.8" text-anchor="middle" dominant-baseline="central" fill="#ffffff" font-size="17.5" font-weight="700" font-family="DM Sans, sans-serif">S</text>`;
+        <text x="16" y="22.1" text-anchor="middle" fill="#ffffff" font-size="17.5" font-weight="700" font-family="DM Sans, sans-serif">S</text>`;
     case 'end_house':
       return `
         <circle cx="16" cy="16" r="13" fill="#ffffff" stroke="#dc1e1e" stroke-width="2.6"/>
-        <text x="16" y="16.8" text-anchor="middle" dominant-baseline="central" fill="#dc1e1e" font-size="16.5" font-weight="700" font-family="DM Sans, sans-serif">E</text>`;
+        <text x="16" y="21.8" text-anchor="middle" fill="#dc1e1e" font-size="16.5" font-weight="700" font-family="DM Sans, sans-serif">E</text>`;
     case 'tree':
       return `
         <rect x="14.2" y="19" width="3.6" height="9.5" fill="#8b5a2b"/>
-        <circle cx="16" cy="12.5" r="7.5" fill="rgba(74,222,128,0.65)" stroke="#16803c" stroke-width="1.6"/>
-        <circle cx="11.2" cy="15.5" r="4.6" fill="rgba(74,222,128,0.65)" stroke="#16803c" stroke-width="1.4"/>
-        <circle cx="20.8" cy="15.5" r="4.6" fill="rgba(74,222,128,0.65)" stroke="#16803c" stroke-width="1.4"/>`;
+        <circle cx="16" cy="12.5" r="7.5" fill="#4ade80" fill-opacity="0.65" stroke="#16803c" stroke-width="1.6"/>
+        <circle cx="11.2" cy="15.5" r="4.6" fill="#4ade80" fill-opacity="0.65" stroke="#16803c" stroke-width="1.4"/>
+        <circle cx="20.8" cy="15.5" r="4.6" fill="#4ade80" fill-opacity="0.65" stroke="#16803c" stroke-width="1.4"/>`;
     case 'tree_2':
       return `
         <path d="M 14.5 29 L 15 19 L 17 19 L 17.8 29 Z" fill="#5c4033"/>
@@ -323,9 +400,19 @@ function renderSymbolSvgBody(
       const len = teamText.length;
       const fs =
         len <= 1 ? 15.5 : len === 2 ? 12.5 : len === 3 ? 10 : len === 4 ? 8.4 : 7.2;
+      const tyBaseline = (16 + fs * 0.35).toFixed(2);
       return `
         <circle cx="16" cy="16" r="13.5" fill="#ffffff" stroke="#14b8a6" stroke-width="2.4"/>
-        <text x="16" y="16.5" text-anchor="middle" dominant-baseline="central" fill="#1d4ed8" font-size="${fs}" font-weight="700" font-family="DM Sans, sans-serif">${escXml(teamText)}</text>`;
+        <text x="16" y="${tyBaseline}" text-anchor="middle" fill="#1d4ed8" font-size="${fs}" font-weight="700" font-family="DM Sans, sans-serif">${escXml(teamText)}</text>`;
+    }
+    case 'aic_point': {
+      const aicText = (symbolLabel && symbolLabel.trim()) || 'AIC';
+      const len = aicText.length;
+      const fs = len <= 3 ? 10.5 : len <= 5 ? 8.6 : len === 6 ? 7.4 : 6.4;
+      const tyBaseline = (16 + fs * 0.35).toFixed(2);
+      return `
+        <rect x="1.5" y="5" width="29" height="22" rx="11" ry="11" fill="#ea580c" stroke="#9a3412" stroke-width="1.8"/>
+        <text x="16" y="${tyBaseline}" text-anchor="middle" fill="#ffffff" font-size="${fs}" font-weight="700" font-family="DM Sans, sans-serif">${escXml(aicText)}</text>`;
     }
     case 'canal':
       return `
@@ -356,10 +443,15 @@ function renderSymbolSvgBody(
 }
 
 function renderObjectTransform(obj: MapObject): string {
-  return `translate(${obj.x},${obj.y}) rotate(${obj.rotation || 0}) scale(${obj.scaleX || 1},${obj.scaleY || 1})`;
+  const parts = [`translate(${obj.x},${obj.y})`];
+  if (obj.rotation) parts.push(`rotate(${obj.rotation})`);
+  const sx = obj.scaleX ?? 1;
+  const sy = obj.scaleY ?? 1;
+  if (sx !== 1 || sy !== 1) parts.push(`scale(${sx},${sy})`);
+  return parts.join(' ');
 }
 
-function renderObjectSvg(obj: MapObject, markerDefs: Map<string, string>): string {
+function renderObjectSvg(obj: MapObject): string {
   if (!obj.visible) return '';
   const tf = renderObjectTransform(obj);
   const op = obj.opacity !== undefined && obj.opacity < 1 ? ` opacity="${obj.opacity}"` : '';
@@ -376,16 +468,22 @@ function renderObjectSvg(obj: MapObject, markerDefs: Map<string, string>): strin
       anchor === 'middle' ? t.width / 2 : anchor === 'end' ? t.width : 0;
     const weight = t.fontStyle.includes('bold') ? '700' : '400';
     const fstyle = t.fontStyle.includes('italic') ? 'italic' : 'normal';
-    const bg = t.showBackground
-      ? `<rect x="-4" y="-2" width="${t.width + 8}" height="${Math.max(1, lines.length) * lineH + 6}" rx="3" fill="${escXml(t.backgroundColor || '#ffffff')}" opacity="0.92"/>`
-      : '';
-    const tspans = lines
+    const box = measureTextBackgroundBox(t);
+    const measuredW = Math.max(4, box.width - 8);
+    let rectX = -4;
+    if (anchor === 'end') rectX = t.width - measuredW - 4;
+    else if (anchor === 'middle') rectX = (t.width - measuredW) / 2 - 4;
+    const bg =
+      t.showBackground && t.text.trim().length > 0
+        ? `<rect x="${rectX}" y="0" width="${box.width}" height="${box.height}" rx="3" ry="3"${svgPaintAttrs('fill', t.backgroundColor || '#ffffff')} stroke="#0f172a" stroke-opacity="0.16" stroke-width="0.6" fill-opacity="0.96"/>`
+        : '';
+    const textElems = lines
       .map(
         (ln, i) =>
-          `<tspan x="${tx}" dy="${i === 0 ? t.fontSize : lineH}">${escXml(ln)}</tspan>`
+          `<text x="${tx}" y="${(t.fontSize + i * lineH).toFixed(2)}" font-family="${escXml(t.fontFamily)}" font-size="${t.fontSize}" font-weight="${weight}" font-style="${fstyle}"${svgPaintAttrs('fill', t.fill)} text-anchor="${anchor}">${escXml(ln)}</text>`
       )
       .join('');
-    return `<g id="${escXml(obj.id)}" transform="${tf}"${op}>${bg}<text font-family="${escXml(t.fontFamily)}" font-size="${t.fontSize}" font-weight="${weight}" font-style="${fstyle}" fill="${escXml(t.fill)}" text-anchor="${anchor}" direction="${isUrdu ? 'rtl' : 'ltr'}">${tspans}</text></g>`;
+    return `<g id="${escXml(obj.id)}" transform="${tf}"${op}>${bg}${textElems}</g>`;
   }
 
   if (obj.type === 'house') {
@@ -427,7 +525,7 @@ function renderObjectSvg(obj: MapObject, markerDefs: Map<string, string>): strin
     const s = obj as SymbolObject;
     const sc = s.size / 32;
     const label =
-      s.symbolKind !== 'transit_point' && s.label?.trim()
+      s.symbolKind !== 'transit_point' && s.symbolKind !== 'aic_point' && s.label?.trim()
         ? `<text x="0" y="${s.size / 2 + (s.labelFontSize || 11) + 2}" text-anchor="middle" font-family="DM Sans, Noto Nastaliq Urdu, sans-serif" font-size="${s.labelFontSize || 11}" font-weight="700" fill="#111827">${escXml(s.label)}</text>`
         : '';
     return `<g id="${escXml(obj.id)}" transform="${tf}"${op}>
@@ -514,45 +612,83 @@ function renderObjectSvg(obj: MapObject, markerDefs: Map<string, string>): strin
 
     const dash = getDashArray(l.lineStyle, l.strokeWidth, l.lineKind);
     const dashAttr = dash.length ? ` stroke-dasharray="${dash.join(' ')}"` : '';
-    const ensureArrowMarker = (color: string) => {
-      const key = `arrow-${color.replace('#', '')}`;
-      if (!markerDefs.has(key)) {
-        markerDefs.set(
-          key,
-          `<marker id="${key}" viewBox="0 0 10 10" refX="7.5" refY="5" markerWidth="4.6" markerHeight="4.6" orient="auto-start-reverse"><path d="M 0 1.2 L 9.5 5 L 0 8.8 z" fill="${escXml(color)}"/></marker>`
-        );
-      }
-      return key;
-    };
+    const strokeAttrs = svgPaintAttrs('stroke', l.stroke || '#111827');
+
     if (l.lineKind === 'double_arrow') {
-      const markerAttr = ` marker-end="url(#${ensureArrowMarker(l.stroke)})"`;
       const tracks = computeDoubleArrowTracks(l.points, l.strokeWidth);
-      return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><polyline points="${toPtsAttr(tracks.forward)}" fill="none" stroke="${escXml(l.stroke)}" stroke-width="${l.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}${markerAttr}/><polyline points="${toPtsAttr(tracks.backward)}" fill="none" stroke="${escXml(l.stroke)}" stroke-width="${l.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}${markerAttr}/></g>`;
+      const arrowLen = Math.max(5, l.strokeWidth * 2.0);
+      const arrowW = Math.max(4.6, l.strokeWidth * 1.75);
+      const fwdTrim = trimLineEndForArrow(tracks.forward, arrowLen * 0.72);
+      const bwdTrim = trimLineEndForArrow(tracks.backward, arrowLen * 0.72);
+      const fn = tracks.forward.length;
+      const bn = tracks.backward.length;
+      const fwdArrow =
+        fn >= 4
+          ? renderArrowPolygonFromSegment(
+              tracks.forward[fn - 4],
+              tracks.forward[fn - 3],
+              tracks.forward[fn - 2],
+              tracks.forward[fn - 1],
+              arrowLen,
+              arrowW,
+              l.stroke
+            )
+          : '';
+      const bwdArrow =
+        bn >= 4
+          ? renderArrowPolygonFromSegment(
+              tracks.backward[bn - 4],
+              tracks.backward[bn - 3],
+              tracks.backward[bn - 2],
+              tracks.backward[bn - 1],
+              arrowLen,
+              arrowW,
+              l.stroke
+            )
+          : '';
+      return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><polyline points="${toPtsAttr(fwdTrim)}" fill="none"${strokeAttrs} stroke-width="${l.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}/>${fwdArrow}<polyline points="${toPtsAttr(bwdTrim)}" fill="none"${strokeAttrs} stroke-width="${l.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}/>${bwdArrow}</g>`;
     }
-    const mEnd = l.arrowEnd ? ` marker-end="url(#${ensureArrowMarker(l.stroke)})"` : '';
+
+    const arrowLen = Math.max(5.5, l.strokeWidth * 2.2);
+    const arrowW = Math.max(5, l.strokeWidth * 1.85);
+    const drawPoints =
+      l.arrowEnd && !l.closed ? trimLineEndForArrow(l.points, arrowLen * 0.72) : l.points;
+    const n = l.points.length;
+    const endArrowPoly =
+      l.arrowEnd && !l.closed && n >= 4
+        ? renderArrowPolygonFromSegment(
+            l.points[n - 4],
+            l.points[n - 3],
+            l.points[n - 2],
+            l.points[n - 1],
+            arrowLen,
+            arrowW,
+            l.stroke
+          )
+        : '';
     const tag = l.closed ? 'polygon' : 'polyline';
     const startChevron = l.arrowStart
       ? computeStartChevronPoints(l.points, l.strokeWidth)
       : null;
     const startChevronSvg = startChevron
-      ? `<polyline points="${toPtsAttr(startChevron)}" fill="none" stroke="${escXml(l.stroke)}" stroke-width="${Math.max(1.8, l.strokeWidth * 0.9)}" stroke-linecap="round" stroke-linejoin="round"/>`
+      ? `<polyline points="${toPtsAttr(startChevron)}" fill="none"${strokeAttrs} stroke-width="${Math.max(1.8, l.strokeWidth * 0.9)}" stroke-linecap="round" stroke-linejoin="round"/>`
       : '';
-    return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><${tag} points="${ptsAttr}" fill="none" stroke="${escXml(l.stroke)}" stroke-width="${l.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}${mEnd}/>${startChevronSvg}</g>`;
+    return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><${tag} points="${toPtsAttr(drawPoints)}" fill="none"${strokeAttrs} stroke-width="${l.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"${dashAttr}/>${endArrowPoly}${startChevronSvg}</g>`;
   }
 
   if (obj.type === 'shape') {
     const sh = obj as ShapeObject;
-    const fill = escXml(sh.fill || 'transparent');
-    const stroke = escXml(sh.stroke || '#000000');
+    const fillAttrs = svgPaintAttrs('fill', sh.fill || 'none');
+    const strokeAttrs = svgPaintAttrs('stroke', sh.stroke || '#000000');
     if (sh.shapeKind === 'rectangle') {
-      return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><rect width="${sh.width}" height="${sh.height}" rx="2" fill="${fill}" stroke="${stroke}" stroke-width="${sh.strokeWidth}"/></g>`;
+      return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><rect width="${sh.width}" height="${sh.height}" rx="2" ry="2"${fillAttrs}${strokeAttrs} stroke-width="${sh.strokeWidth}"/></g>`;
     }
     if (sh.shapeKind === 'circle') {
       const r = Math.max(8, Math.min(sh.width, sh.height) / 2);
-      return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><circle cx="${r}" cy="${r}" r="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sh.strokeWidth}"/></g>`;
+      return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><circle cx="${r}" cy="${r}" r="${r}"${fillAttrs}${strokeAttrs} stroke-width="${sh.strokeWidth}"/></g>`;
     }
     if (sh.shapeKind === 'ellipse') {
-      return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><ellipse cx="${sh.width / 2}" cy="${sh.height / 2}" rx="${Math.max(4, sh.width / 2)}" ry="${Math.max(4, sh.height / 2)}" fill="${fill}" stroke="${stroke}" stroke-width="${sh.strokeWidth}"/></g>`;
+      return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><ellipse cx="${sh.width / 2}" cy="${sh.height / 2}" rx="${Math.max(4, sh.width / 2)}" ry="${Math.max(4, sh.height / 2)}"${fillAttrs}${strokeAttrs} stroke-width="${sh.strokeWidth}"/></g>`;
     }
     if (sh.points && sh.points.length >= 4) {
       const pts: string[] = [];
@@ -560,7 +696,7 @@ function renderObjectSvg(obj: MapObject, markerDefs: Map<string, string>): strin
         pts.push(`${sh.points[i]},${sh.points[i + 1]}`);
       }
       const tag = sh.closed ? 'polygon' : 'polyline';
-      return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><${tag} points="${pts.join(' ')}" fill="${sh.closed ? fill : 'none'}" stroke="${stroke}" stroke-width="${sh.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"/></g>`;
+      return `<g id="${escXml(obj.id)}" transform="${tf}"${op}><${tag} points="${pts.join(' ')}"${sh.closed ? fillAttrs : ' fill="none"'}${strokeAttrs} stroke-width="${sh.strokeWidth}" stroke-linecap="round" stroke-linejoin="round"/></g>`;
     }
   }
   return '';
@@ -582,6 +718,9 @@ function renderTemplateSvg(page: MapPage): string {
 
   const cleanAicNo = (page.fields.aicNo || '').trim().replace(/^[-:\s]+/, '');
   const aicPrefix = cleanAicNo ? `AIC-${cleanAicNo}` : 'AIC';
+  const aicNameX = cleanAicNo
+    ? Math.min(92, 8 + 27 + cleanAicNo.length * 7.8 + 6)
+    : 42;
 
   const infoRows: Array<{ label: string; value: string; isUc?: boolean; isAic?: boolean }> = [
     { label: page.fields.uc ? `U.C ${page.fields.uc}` : 'U.C:', value: '', isUc: true },
@@ -596,17 +735,21 @@ function renderTemplateSvg(page: MapPage): string {
     .map((r, i) => {
       const ry = 49 + i * 26;
       if (r.isUc) {
-        return `<text x="8" y="${ry}" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="12.5" fill="${page.fields.uc ? TEMPLATE_COLORS.titleBlue : '#475569'}">${escXml(r.label)}</text>`;
+        return `<text x="8" y="${ry}" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="14.5" font-weight="700" fill="${page.fields.uc ? TEMPLATE_COLORS.titleBlue : '#475569'}">${escXml(r.label)}</text>`;
       }
       if (r.isAic) {
-        return `<text x="8" y="${ry}" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="12.5"><tspan fill="#111827">${escXml(r.label)}</tspan>${r.value ? `&#160;&#160;<tspan font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">${escXml(r.value)}</tspan>` : ''}</text>`;
+        return `<text x="8" y="${ry}" font-family="DM Sans, sans-serif" font-size="12.5" fill="#111827">${escXml(r.label)}</text>${
+          r.value
+            ? `\n      <text x="${aicNameX}" y="${ry}" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="12.5" font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">${escXml(r.value)}</text>`
+            : ''
+        }`;
       }
       return `<text x="8" y="${ry}" font-family="DM Sans, sans-serif" font-size="12.5" fill="#111827">${escXml(r.label)}</text>
       <text x="78" y="${ry}" font-family="DM Sans, IBM Plex Mono, sans-serif" font-size="12.5" font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">${escXml(r.value)}</text>`;
     })
     .join('\n');
 
-  const legendMarkup = LEGEND_ITEMS.map((item, idx) => {
+  const legendMarkup = getPageLegendItems(page.legendItems).map((item, idx) => {
     const cy = 19 + idx * 23.8;
     let icon = '';
     if (item.kind === 'line' && item.lineKind) {
@@ -618,6 +761,26 @@ function renderTemplateSvg(page: MapPage): string {
       } else if (item.lineKind === 'street') {
         icon = `<line x1="10" y1="${cy}" x2="56" y2="${cy}" stroke="#ea580c" stroke-width="8" stroke-linecap="round"/>
           <line x1="10" y1="${cy}" x2="56" y2="${cy}" stroke="#fde047" stroke-width="5.6" stroke-linecap="round"/>`;
+      } else if (item.lineKind === 'watercourse') {
+        icon = `<rect x="10" y="${cy - 5}" width="46" height="10" rx="2" fill="#8c6239"/>
+          <rect x="10" y="${cy - 3}" width="46" height="6" fill="#67e8f9"/>
+          <line x1="11" y1="${cy}" x2="55" y2="${cy}" stroke="#ecfeff" stroke-width="1.1" stroke-dasharray="5 5" stroke-linecap="round"/>`;
+      } else if (item.lineKind === 'canal') {
+        icon = `<rect x="10" y="${cy - 5}" width="46" height="10" rx="4" fill="#1d4ed8"/>
+          <rect x="11" y="${cy - 3}" width="44" height="6" rx="3" fill="#93c5fd"/>
+          <line x1="13" y1="${cy}" x2="53" y2="${cy}" stroke="#eff6ff" stroke-width="1.1" stroke-dasharray="7 6" stroke-linecap="round"/>`;
+      } else if (item.lineKind === 'railway') {
+        const ties = [14, 21, 28, 35, 42, 49]
+          .map((tx) => `<line x1="${tx}" y1="${cy - 5.5}" x2="${tx}" y2="${cy + 5.5}" stroke="#111827" stroke-width="1.3" stroke-linecap="round"/>`)
+          .join('');
+        icon = `${ties}<line x1="10" y1="${cy - 3}" x2="56" y2="${cy - 3}" stroke="#111827" stroke-width="1.5" stroke-linecap="round"/>
+          <line x1="10" y1="${cy + 3}" x2="56" y2="${cy + 3}" stroke="#111827" stroke-width="1.5" stroke-linecap="round"/>`;
+      } else if (item.lineKind === 'double_arrow') {
+        const p = LINE_PRESETS.double_arrow;
+        icon = `<line x1="13" y1="${cy - 3.2}" x2="49" y2="${cy - 3.2}" stroke="${p.stroke}" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M 47.5 ${cy - 5.6} L 53.5 ${cy - 3.2} L 47.5 ${cy - 0.8} Z" fill="${p.stroke}"/>
+          <line x1="17" y1="${cy + 3.2}" x2="53" y2="${cy + 3.2}" stroke="${p.stroke}" stroke-width="2.2" stroke-linecap="round"/>
+          <path d="M 18.5 ${cy + 0.8} L 12.5 ${cy + 3.2} L 18.5 ${cy + 5.6} Z" fill="${p.stroke}"/>`;
       } else {
         const p = LINE_PRESETS[item.lineKind];
         const dash = p.dash.length ? ` stroke-dasharray="${p.dash.join(' ')}"` : '';
@@ -639,7 +802,7 @@ function renderTemplateSvg(page: MapPage): string {
     <g transform="translate(${infoPos.x},${infoPos.y})">
       <rect width="${INFO_PANEL_SIZE.width}" height="${INFO_PANEL_SIZE.height}" fill="#ffffff" stroke="${TEMPLATE_COLORS.panelBorder}" stroke-width="1.8"/>
       <text x="${INFO_PANEL_SIZE.width / 2}" y="22" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="13.5" font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">Polio Team Route Map</text>
-      <line x1="0" y1="30" x2="${INFO_PANEL_SIZE.width}" y2="30" stroke="${TEMPLATE_COLORS.panelBorder}" stroke-width="0.8" opacity="0.3"/>
+      <line x1="0" y1="30" x2="${INFO_PANEL_SIZE.width}" y2="30" stroke="${TEMPLATE_COLORS.panelBorder}" stroke-width="0.8" stroke-opacity="0.3"/>
       ${rowsMarkup}
     </g>
     ${(() => {
@@ -659,8 +822,8 @@ function renderTemplateSvg(page: MapPage): string {
       <circle cx="0" cy="0" r="13" fill="none" stroke="#111827" stroke-width="1"/>
       <path d="M 0 -13 L 3.6 -3.6 L 13 0 L 3.6 3.6 L 0 13 L -3.6 3.6 L -13 0 L -3.6 -3.6 Z" fill="#d1d5db" stroke="#111827" stroke-width="1.2"/>
       <g transform="rotate(${o.northAngle})">
-        <path d="M 0 -13 L 3.6 -3.6 L 0 0 Z" fill="#dc1e1e" opacity="0.65"/>
-        <path d="M 0 -13 L -3.6 -3.6 L 0 0 Z" fill="#111827" opacity="0.25"/>
+        <path d="M 0 -13 L 3.6 -3.6 L 0 0 Z" fill="#dc1e1e" fill-opacity="0.65"/>
+        <path d="M 0 -13 L -3.6 -3.6 L 0 0 Z" fill="#111827" fill-opacity="0.25"/>
       </g>
     </g>`;
     })()}
@@ -693,7 +856,7 @@ function renderTemplateSvg(page: MapPage): string {
         const dir = page.fields.direction || 'N';
         return `<g transform="translate(956,20)">
           <circle cx="0" cy="0" r="17" fill="#24457c" stroke="${TEMPLATE_COLORS.panelBorder}" stroke-width="1.2"/>
-          <circle cx="0" cy="0" r="14.5" fill="none" stroke="#93c5fd" stroke-width="0.75" opacity="0.45"/>
+          <circle cx="0" cy="0" r="14.5" fill="none" stroke="#93c5fd" stroke-width="0.75" stroke-opacity="0.45"/>
           <path d="M 0 -14 L -4.2 -8.2 L 4.2 -8.2 Z" fill="#ffffff"/>
           <text x="0" y="8" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="12" font-weight="700" fill="#ffffff">${dir}</text>
         </g>`;
@@ -703,16 +866,17 @@ function renderTemplateSvg(page: MapPage): string {
 }
 
 /**
- * Exports a RouteMap Maker page as a 100% pure-vector A4 Landscape SVG
+ * Exports a RouteMap Maker page as a 100% pure-vector SVG 1.1 A4 Landscape file
+ * compatible with ConceptDraw / CorelDRAW / Illustrator / Inkscape,
  * with embedded lossless JSON metadata for perfect round-trip re-import.
  */
 export function exportPageToSvg(page: MapPage): string {
-  const markerDefs = new Map<string, string>();
   const order = getPageLayerOrder(page);
 
   const layerGroupsMarkup = order
     .map((groupId: LayerGroupId) => {
       const gState = getLayerGroupState(page, groupId);
+      if (!gState.visible) return '';
       const label = LAYER_GROUP_META[groupId].label;
       const items = page.objects.filter((o) => getObjectLayerGroup(o) === groupId);
       if (groupId === 'shapes') {
@@ -722,11 +886,10 @@ export function exportPageToSvg(page: MapPage): string {
           return aPoly - bPoly;
         });
       }
-      const children = gState.visible
-        ? items.map((o) => renderObjectSvg(o, markerDefs)).join('\n')
-        : '';
-      return `<g id="layer-${groupId}" data-layer="${groupId}" data-label="${escXml(label)}"${gState.visible ? '' : ' style="display:none"'}>\n${children}\n</g>`;
+      const children = items.map((o) => renderObjectSvg(o)).join('\n');
+      return `<g id="layer-${groupId}" data-layer="${groupId}" data-label="${escXml(label)}">\n${children}\n</g>`;
     })
+    .filter(Boolean)
     .join('\n');
 
   const { traceImage: _traceExcluded, ...exportPageMeta } = page;
@@ -736,16 +899,8 @@ export function exportPageToSvg(page: MapPage): string {
 <svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="297mm" height="210mm" viewBox="0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}">
   <title>${escXml(page.fields.villageName || page.name)} — RouteMap Maker</title>
   <metadata id="${METADATA_ID}"><![CDATA[${safeJson}]]></metadata>
-  <defs>
-    <clipPath id="draw-area-clip">
-      <rect x="${DRAW_AREA.x}" y="${DRAW_AREA.y}" width="${DRAW_AREA.width}" height="${DRAW_AREA.height}"/>
-    </clipPath>
-    ${Array.from(markerDefs.values()).join('\n    ')}
-  </defs>
   ${renderTemplateSvg(page)}
-  <g clip-path="url(#draw-area-clip)">
-    ${layerGroupsMarkup}
-  </g>
+  ${layerGroupsMarkup}
 </svg>`;
 }
 
@@ -774,10 +929,664 @@ function parsePointsList(attr: string | null): number[] {
   return nums.length % 2 === 0 ? nums : nums.slice(0, nums.length - 1);
 }
 
+type AffineMatrix = [number, number, number, number, number, number];
+
+const IDENTITY_MATRIX: AffineMatrix = [1, 0, 0, 1, 0, 0];
+
+function mulMatrix(m1: AffineMatrix, m2: AffineMatrix): AffineMatrix {
+  return [
+    m1[0] * m2[0] + m1[2] * m2[1],
+    m1[1] * m2[0] + m1[3] * m2[1],
+    m1[0] * m2[2] + m1[2] * m2[3],
+    m1[1] * m2[2] + m1[3] * m2[3],
+    m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+    m1[1] * m2[4] + m1[3] * m2[5] + m1[5],
+  ];
+}
+
+function applyMatrixPt(m: AffineMatrix, x: number, y: number): { x: number; y: number } {
+  return {
+    x: m[0] * x + m[2] * y + m[4],
+    y: m[1] * x + m[3] * y + m[5],
+  };
+}
+
+function matrixAvgScale(m: AffineMatrix): number {
+  const sx = Math.hypot(m[0], m[1]);
+  const sy = Math.hypot(m[2], m[3]);
+  return Math.max(0.01, (sx + sy) / 2);
+}
+
+function parseSvgTransform(attr: string | null): AffineMatrix {
+  if (!attr) return IDENTITY_MATRIX;
+  let mat: AffineMatrix = IDENTITY_MATRIX;
+  const cmdRegex = /([a-zA-Z]+)\s*\(([^)]*)\)/g;
+  let match: RegExpExecArray | null;
+  while ((match = cmdRegex.exec(attr)) !== null) {
+    const fn = match[1].toLowerCase();
+    const nums = match[2]
+      .trim()
+      .split(/[\s,]+/)
+      .map(Number)
+      .filter((n) => !Number.isNaN(n));
+    let next: AffineMatrix | null = null;
+    if (fn === 'matrix' && nums.length >= 6) {
+      next = [nums[0], nums[1], nums[2], nums[3], nums[4], nums[5]];
+    } else if (fn === 'translate' && nums.length >= 1) {
+      next = [1, 0, 0, 1, nums[0], nums[1] ?? 0];
+    } else if (fn === 'scale' && nums.length >= 1) {
+      const sx = nums[0];
+      const sy = nums[1] ?? sx;
+      next = [sx, 0, 0, sy, 0, 0];
+    } else if (fn === 'rotate' && nums.length >= 1) {
+      const rad = (nums[0] * Math.PI) / 180;
+      const cos = Math.cos(rad);
+      const sin = Math.sin(rad);
+      if (nums.length >= 3) {
+        const cx = nums[1];
+        const cy = nums[2];
+        next = mulMatrix(
+          [1, 0, 0, 1, cx, cy],
+          mulMatrix([cos, sin, -sin, cos, 0, 0], [1, 0, 0, 1, -cx, -cy])
+        );
+      } else {
+        next = [cos, sin, -sin, cos, 0, 0];
+      }
+    } else if (fn === 'skewx' && nums.length >= 1) {
+      next = [1, 0, Math.tan((nums[0] * Math.PI) / 180), 1, 0, 0];
+    } else if (fn === 'skewy' && nums.length >= 1) {
+      next = [1, Math.tan((nums[0] * Math.PI) / 180), 0, 1, 0, 0];
+    }
+    if (next) {
+      mat = mulMatrix(mat, next);
+    }
+  }
+  return mat;
+}
+
+function parseSvgLengthPx(raw: string | null): number {
+  if (!raw) return 0;
+  const m = raw.trim().match(/^(-?[0-9]*\.?[0-9]+(?:e[-+]?[0-9]+)?)\s*(px|pt|pc|mm|cm|in)?$/i);
+  if (!m) return parseFloat(raw) || 0;
+  const val = parseFloat(m[1]);
+  const unit = (m[2] || 'px').toLowerCase();
+  switch (unit) {
+    case 'pt':
+      return (val * 96) / 72;
+    case 'pc':
+      return val * 16;
+    case 'mm':
+      return (val * 96) / 25.4;
+    case 'cm':
+      return (val * 96) / 2.54;
+    case 'in':
+      return val * 96;
+    default:
+      return val;
+  }
+}
+
+interface InheritedSvgStyle {
+  fill: string;
+  stroke: string;
+  strokeWidth: number;
+  dashArray: string;
+  opacity: number;
+  fillOpacity: number;
+  strokeOpacity: number;
+  fontSize: number;
+  fontWeight: string;
+  fontStyle: string;
+  textAnchor: string;
+  display: string;
+  visibility: string;
+}
+
+function parseCssRules(svgEl: Element): Map<string, Record<string, string>> {
+  const map = new Map<string, Record<string, string>>();
+  const styles = svgEl.querySelectorAll('style');
+  styles.forEach((st) => {
+    const css = (st.textContent || '').replace(/\/\*[\s\S]*?\*\//g, '');
+    const ruleRe = /([^{}]+)\{([^}]*)\}/g;
+    let m: RegExpExecArray | null;
+    while ((m = ruleRe.exec(css)) !== null) {
+      const selectors = m[1].split(',').map((s) => s.trim()).filter(Boolean);
+      const decls: Record<string, string> = {};
+      m[2].split(';').forEach((pair) => {
+        const idx = pair.indexOf(':');
+        if (idx === -1) return;
+        const prop = pair.slice(0, idx).trim().toLowerCase();
+        const val = pair.slice(idx + 1).trim();
+        if (prop && val) decls[prop] = val;
+      });
+      selectors.forEach((sel) => {
+        map.set(sel, { ...(map.get(sel) || {}), ...decls });
+      });
+    }
+  });
+  return map;
+}
+
+function buildGradientFillMap(svgEl: Element): Map<string, string> {
+  const map = new Map<string, string>();
+  svgEl.querySelectorAll('linearGradient, radialGradient').forEach((grad) => {
+    const id = grad.getAttribute('id');
+    if (!id) return;
+    const stop = grad.querySelector('stop');
+    if (!stop) return;
+    let color = stop.getAttribute('stop-color') || '';
+    const inline = stop.getAttribute('style') || '';
+    const m = inline.match(/stop-color\s*:\s*([^;]+)/i);
+    if (m) color = m[1].trim();
+    if (color) map.set(id, color);
+  });
+  return map;
+}
+
+function resolveSvgPaint(
+  raw: string,
+  gradients: Map<string, string>
+): string {
+  const t = raw.trim();
+  if (!t || t === 'none' || t === 'transparent') return 'none';
+  const urlMatch = t.match(/^url\(\s*#([^)]+)\s*\)/i);
+  if (urlMatch) {
+    return gradients.get(urlMatch[1].trim()) || '#cbd5e1';
+  }
+  return t;
+}
+
+function resolveElementStyle(
+  el: Element,
+  parent: InheritedSvgStyle,
+  cssRules: Map<string, Record<string, string>>,
+  gradients: Map<string, string>
+): InheritedSvgStyle {
+  const collected: Record<string, string> = {};
+
+  // 1. Tag / #id / .class CSS rules
+  const tagRule = cssRules.get(el.tagName.toLowerCase());
+  if (tagRule) Object.assign(collected, tagRule);
+
+  const classAttr = el.getAttribute('class');
+  if (classAttr) {
+    classAttr
+      .trim()
+      .split(/\s+/)
+      .forEach((cls) => {
+        const clsRule = cssRules.get(`.${cls}`);
+        if (clsRule) Object.assign(collected, clsRule);
+      });
+  }
+
+  const idAttr = el.getAttribute('id');
+  if (idAttr) {
+    const idRule = cssRules.get(`#${idAttr}`);
+    if (idRule) Object.assign(collected, idRule);
+  }
+
+  // 2. Presentation attributes
+  const presAttrs = [
+    'fill',
+    'stroke',
+    'stroke-width',
+    'stroke-dasharray',
+    'opacity',
+    'fill-opacity',
+    'stroke-opacity',
+    'font-size',
+    'font-weight',
+    'font-style',
+    'text-anchor',
+    'display',
+    'visibility',
+  ];
+  presAttrs.forEach((k) => {
+    const v = el.getAttribute(k);
+    if (v !== null && v !== '') collected[k] = v;
+  });
+
+  // 3. Inline style=""
+  const inlineStyle = el.getAttribute('style');
+  if (inlineStyle) {
+    inlineStyle.split(';').forEach((pair) => {
+      const idx = pair.indexOf(':');
+      if (idx === -1) return;
+      const prop = pair.slice(0, idx).trim().toLowerCase();
+      const val = pair.slice(idx + 1).trim();
+      if (prop && val) collected[prop] = val;
+    });
+  }
+
+  const fill =
+    collected.fill !== undefined
+      ? resolveSvgPaint(collected.fill, gradients)
+      : parent.fill;
+  const stroke =
+    collected.stroke !== undefined
+      ? resolveSvgPaint(collected.stroke, gradients)
+      : parent.stroke;
+  const sw =
+    collected['stroke-width'] !== undefined
+      ? Math.max(0.4, parseSvgLengthPx(collected['stroke-width']) || parent.strokeWidth)
+      : parent.strokeWidth;
+  const dashArray =
+    collected['stroke-dasharray'] !== undefined
+      ? collected['stroke-dasharray']
+      : parent.dashArray;
+  const parseOpacityVal = (raw: string | undefined, fallback: number): number => {
+    if (raw === undefined) return fallback;
+    const n = parseFloat(raw);
+    return Number.isNaN(n) ? fallback : Math.min(1, Math.max(0, n)) * fallback;
+  };
+  const op = parseOpacityVal(collected.opacity, parent.opacity);
+  const fillOpacity = parseOpacityVal(collected['fill-opacity'], parent.fillOpacity);
+  const strokeOpacity = parseOpacityVal(collected['stroke-opacity'], parent.strokeOpacity);
+  const fontSize =
+    collected['font-size'] !== undefined
+      ? Math.max(4, parseSvgLengthPx(collected['font-size']) || parent.fontSize)
+      : parent.fontSize;
+
+  return {
+    fill,
+    stroke,
+    strokeWidth: sw,
+    dashArray: dashArray === 'none' ? '' : dashArray,
+    opacity: op,
+    fillOpacity,
+    strokeOpacity,
+    fontSize,
+    fontWeight: collected['font-weight'] ?? parent.fontWeight,
+    fontStyle: collected['font-style'] ?? parent.fontStyle,
+    textAnchor: collected['text-anchor'] ?? parent.textAnchor,
+    display: collected.display ?? parent.display,
+    visibility: collected.visibility ?? parent.visibility,
+  };
+}
+
+interface ParsedSubpath {
+  pts: Array<{ x: number; y: number }>;
+  closed: boolean;
+}
+
+function sampleSvgArc(
+  x1: number,
+  y1: number,
+  rxIn: number,
+  ryIn: number,
+  phiDeg: number,
+  largeArc: number,
+  sweep: number,
+  x2: number,
+  y2: number
+): Array<{ x: number; y: number }> {
+  if (x1 === x2 && y1 === y2) return [];
+  let rx = Math.abs(rxIn);
+  let ry = Math.abs(ryIn);
+  if (rx < 1e-6 || ry < 1e-6) return [{ x: x2, y: y2 }];
+
+  const phi = (phiDeg * Math.PI) / 180;
+  const cosPhi = Math.cos(phi);
+  const sinPhi = Math.sin(phi);
+  const dx2 = (x1 - x2) / 2;
+  const dy2 = (y1 - y2) / 2;
+  const x1p = cosPhi * dx2 + sinPhi * dy2;
+  const y1p = -sinPhi * dx2 + cosPhi * dy2;
+
+  const rxSq = rx * rx;
+  const rySq = ry * ry;
+  const x1pSq = x1p * x1p;
+  const y1pSq = y1p * y1p;
+  const lambda = x1pSq / rxSq + y1pSq / rySq;
+  if (lambda > 1) {
+    const s = Math.sqrt(lambda);
+    rx *= s;
+    ry *= s;
+  }
+
+  const rx2 = rx * rx;
+  const ry2 = ry * ry;
+  const num = Math.max(0, rx2 * ry2 - rx2 * y1pSq - ry2 * x1pSq);
+  const den = rx2 * y1pSq + ry2 * x1pSq;
+  const coef = den > 1e-12 ? Math.sqrt(num / den) * (largeArc === sweep ? -1 : 1) : 0;
+  const cxp = coef * ((rx * y1p) / ry);
+  const cyp = coef * -((ry * x1p) / rx);
+
+  const cx = cosPhi * cxp - sinPhi * cyp + (x1 + x2) / 2;
+  const cy = sinPhi * cxp + cosPhi * cyp + (y1 + y2) / 2;
+
+  const vecAngle = (ux: number, uy: number, vx: number, vy: number) => {
+    const dot = ux * vx + uy * vy;
+    const len = Math.hypot(ux, uy) * Math.hypot(vx, vy);
+    const ratio = len > 0 ? Math.max(-1, Math.min(1, dot / len)) : 1;
+    const ang = Math.acos(ratio);
+    return ux * vy - uy * vx < 0 ? -ang : ang;
+  };
+
+  const v1x = (x1p - cxp) / rx;
+  const v1y = (y1p - cyp) / ry;
+  const v2x = (-x1p - cxp) / rx;
+  const v2y = (-y1p - cyp) / ry;
+  const theta1 = vecAngle(1, 0, v1x, v1y);
+  let dTheta = vecAngle(v1x, v1y, v2x, v2y);
+  if (sweep === 0 && dTheta > 0) dTheta -= Math.PI * 2;
+  if (sweep === 1 && dTheta < 0) dTheta += Math.PI * 2;
+
+  const steps = Math.max(4, Math.min(16, Math.ceil((Math.abs(dTheta) / Math.PI) * 10)));
+  const out: Array<{ x: number; y: number }> = [];
+  for (let i = 1; i <= steps; i++) {
+    const t = theta1 + (dTheta * i) / steps;
+    const ct = Math.cos(t);
+    const st = Math.sin(t);
+    out.push({
+      x: cx + cosPhi * rx * ct - sinPhi * ry * st,
+      y: cy + sinPhi * rx * ct + cosPhi * ry * st,
+    });
+  }
+  return out;
+}
+
+function parseSvgPathToSubpaths(d: string): ParsedSubpath[] {
+  const tokens: string[] = [];
+  const tokenRe = /([a-zA-Z])|(-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)/g;
+  let tm: RegExpExecArray | null;
+  while ((tm = tokenRe.exec(d)) !== null) {
+    tokens.push(tm[0]);
+  }
+
+  const readNumber = (idxRef: { i: number }): number | null => {
+    if (idxRef.i >= tokens.length || /^[a-zA-Z]$/.test(tokens[idxRef.i])) return null;
+    const v = parseFloat(tokens[idxRef.i]);
+    idxRef.i += 1;
+    return Number.isNaN(v) ? 0 : v;
+  };
+
+  // Handles glued SVG arc flags like "01" -> flag 0, flag 1
+  const readArcFlag = (idxRef: { i: number }): number | null => {
+    if (idxRef.i >= tokens.length || /^[a-zA-Z]$/.test(tokens[idxRef.i])) return null;
+    const raw = tokens[idxRef.i];
+    if (raw.length > 1 && (raw[0] === '0' || raw[0] === '1')) {
+      tokens[idxRef.i] = raw.slice(1);
+      return Number(raw[0]);
+    }
+    idxRef.i += 1;
+    return Number(raw) ? 1 : 0;
+  };
+
+  const subpaths: ParsedSubpath[] = [];
+  let current: ParsedSubpath | null = null;
+  let cx = 0;
+  let cy = 0;
+  let sx = 0;
+  let sy = 0;
+  let lastCmd = '';
+  let lastCtrlX = 0;
+  let lastCtrlY = 0;
+
+  const startSubpath = (x: number, y: number) => {
+    if (current && current.pts.length >= 2) {
+      subpaths.push(current);
+    }
+    current = { pts: [{ x, y }], closed: false };
+    cx = x;
+    cy = y;
+    sx = x;
+    sy = y;
+  };
+
+  const pushPt = (x: number, y: number) => {
+    if (!current) startSubpath(cx, cy);
+    current!.pts.push({ x, y });
+    cx = x;
+    cy = y;
+  };
+
+  const ref = { i: 0 };
+  while (ref.i < tokens.length) {
+    let cmd = tokens[ref.i];
+    if (/^[a-zA-Z]$/.test(cmd)) {
+      ref.i += 1;
+    } else {
+      cmd = lastCmd === 'M' ? 'L' : lastCmd === 'm' ? 'l' : lastCmd;
+      if (!cmd) break;
+    }
+
+    const isRel = cmd === cmd.toLowerCase();
+    const C = cmd.toUpperCase();
+
+    if (C === 'Z') {
+      const active = current as ParsedSubpath | null;
+      if (active) {
+        active.closed = true;
+        subpaths.push(active);
+        current = null;
+      }
+      cx = sx;
+      cy = sy;
+      lastCmd = cmd;
+      continue;
+    }
+
+    if (C === 'M') {
+      const x = readNumber(ref);
+      const y = readNumber(ref);
+      if (x === null || y === null) break;
+      startSubpath(isRel ? cx + x : x, isRel ? cy + y : y);
+      lastCmd = cmd;
+      while (ref.i < tokens.length && !/^[a-zA-Z]$/.test(tokens[ref.i])) {
+        const lx = readNumber(ref);
+        const ly = readNumber(ref);
+        if (lx === null || ly === null) break;
+        pushPt(isRel ? cx + lx : lx, isRel ? cy + ly : ly);
+        lastCmd = isRel ? 'l' : 'L';
+      }
+      continue;
+    }
+
+    if (C === 'L') {
+      while (ref.i < tokens.length && !/^[a-zA-Z]$/.test(tokens[ref.i])) {
+        const x = readNumber(ref);
+        const y = readNumber(ref);
+        if (x === null || y === null) break;
+        pushPt(isRel ? cx + x : x, isRel ? cy + y : y);
+      }
+      lastCmd = cmd;
+      continue;
+    }
+
+    if (C === 'H') {
+      while (ref.i < tokens.length && !/^[a-zA-Z]$/.test(tokens[ref.i])) {
+        const x = readNumber(ref);
+        if (x === null) break;
+        pushPt(isRel ? cx + x : x, cy);
+      }
+      lastCmd = cmd;
+      continue;
+    }
+
+    if (C === 'V') {
+      while (ref.i < tokens.length && !/^[a-zA-Z]$/.test(tokens[ref.i])) {
+        const y = readNumber(ref);
+        if (y === null) break;
+        pushPt(cx, isRel ? cy + y : y);
+      }
+      lastCmd = cmd;
+      continue;
+    }
+
+    if (C === 'C') {
+      while (ref.i < tokens.length && !/^[a-zA-Z]$/.test(tokens[ref.i])) {
+        const x1 = readNumber(ref);
+        const y1 = readNumber(ref);
+        const x2 = readNumber(ref);
+        const y2 = readNumber(ref);
+        const x = readNumber(ref);
+        const y = readNumber(ref);
+        if (x1 === null || y1 === null || x2 === null || y2 === null || x === null || y === null) {
+          break;
+        }
+        const ax1 = isRel ? cx + x1 : x1;
+        const ay1 = isRel ? cy + y1 : y1;
+        const ax2 = isRel ? cx + x2 : x2;
+        const ay2 = isRel ? cy + y2 : y2;
+        const ax = isRel ? cx + x : x;
+        const ay = isRel ? cy + y : y;
+        const x0 = cx;
+        const y0 = cy;
+        const steps = 6;
+        for (let s = 1; s <= steps; s++) {
+          const t = s / steps;
+          const mt = 1 - t;
+          pushPt(
+            mt * mt * mt * x0 + 3 * mt * mt * t * ax1 + 3 * mt * t * t * ax2 + t * t * t * ax,
+            mt * mt * mt * y0 + 3 * mt * mt * t * ay1 + 3 * mt * t * t * ay2 + t * t * t * ay
+          );
+        }
+        lastCtrlX = ax2;
+        lastCtrlY = ay2;
+      }
+      lastCmd = cmd;
+      continue;
+    }
+
+    if (C === 'S') {
+      while (ref.i < tokens.length && !/^[a-zA-Z]$/.test(tokens[ref.i])) {
+        const x2 = readNumber(ref);
+        const y2 = readNumber(ref);
+        const x = readNumber(ref);
+        const y = readNumber(ref);
+        if (x2 === null || y2 === null || x === null || y === null) break;
+        const prevUpper = lastCmd.toUpperCase();
+        const ax1 =
+          prevUpper === 'C' || prevUpper === 'S' ? 2 * cx - lastCtrlX : cx;
+        const ay1 =
+          prevUpper === 'C' || prevUpper === 'S' ? 2 * cy - lastCtrlY : cy;
+        const ax2 = isRel ? cx + x2 : x2;
+        const ay2 = isRel ? cy + y2 : y2;
+        const ax = isRel ? cx + x : x;
+        const ay = isRel ? cy + y : y;
+        const x0 = cx;
+        const y0 = cy;
+        const steps = 6;
+        for (let s = 1; s <= steps; s++) {
+          const t = s / steps;
+          const mt = 1 - t;
+          pushPt(
+            mt * mt * mt * x0 + 3 * mt * mt * t * ax1 + 3 * mt * t * t * ax2 + t * t * t * ax,
+            mt * mt * mt * y0 + 3 * mt * mt * t * ay1 + 3 * mt * t * t * ay2 + t * t * t * ay
+          );
+        }
+        lastCtrlX = ax2;
+        lastCtrlY = ay2;
+        lastCmd = cmd;
+      }
+      lastCmd = cmd;
+      continue;
+    }
+
+    if (C === 'Q') {
+      while (ref.i < tokens.length && !/^[a-zA-Z]$/.test(tokens[ref.i])) {
+        const x1 = readNumber(ref);
+        const y1 = readNumber(ref);
+        const x = readNumber(ref);
+        const y = readNumber(ref);
+        if (x1 === null || y1 === null || x === null || y === null) break;
+        const ax1 = isRel ? cx + x1 : x1;
+        const ay1 = isRel ? cy + y1 : y1;
+        const ax = isRel ? cx + x : x;
+        const ay = isRel ? cy + y : y;
+        const x0 = cx;
+        const y0 = cy;
+        const steps = 5;
+        for (let s = 1; s <= steps; s++) {
+          const t = s / steps;
+          const mt = 1 - t;
+          pushPt(
+            mt * mt * x0 + 2 * mt * t * ax1 + t * t * ax,
+            mt * mt * y0 + 2 * mt * t * ay1 + t * t * ay
+          );
+        }
+        lastCtrlX = ax1;
+        lastCtrlY = ay1;
+      }
+      lastCmd = cmd;
+      continue;
+    }
+
+    if (C === 'T') {
+      while (ref.i < tokens.length && !/^[a-zA-Z]$/.test(tokens[ref.i])) {
+        const x = readNumber(ref);
+        const y = readNumber(ref);
+        if (x === null || y === null) break;
+        const prevUpper = lastCmd.toUpperCase();
+        const ax1 =
+          prevUpper === 'Q' || prevUpper === 'T' ? 2 * cx - lastCtrlX : cx;
+        const ay1 =
+          prevUpper === 'Q' || prevUpper === 'T' ? 2 * cy - lastCtrlY : cy;
+        const ax = isRel ? cx + x : x;
+        const ay = isRel ? cy + y : y;
+        const x0 = cx;
+        const y0 = cy;
+        const steps = 5;
+        for (let s = 1; s <= steps; s++) {
+          const t = s / steps;
+          const mt = 1 - t;
+          pushPt(
+            mt * mt * x0 + 2 * mt * t * ax1 + t * t * ax,
+            mt * mt * y0 + 2 * mt * t * ay1 + t * t * ay
+          );
+        }
+        lastCtrlX = ax1;
+        lastCtrlY = ay1;
+        lastCmd = cmd;
+      }
+      lastCmd = cmd;
+      continue;
+    }
+
+    if (C === 'A') {
+      while (ref.i < tokens.length && !/^[a-zA-Z]$/.test(tokens[ref.i])) {
+        const rx = readNumber(ref);
+        const ry = readNumber(ref);
+        const rot = readNumber(ref);
+        const largeArc = readArcFlag(ref);
+        const sweep = readArcFlag(ref);
+        const x = readNumber(ref);
+        const y = readNumber(ref);
+        if (
+          rx === null ||
+          ry === null ||
+          rot === null ||
+          largeArc === null ||
+          sweep === null ||
+          x === null ||
+          y === null
+        ) {
+          break;
+        }
+        const ax = isRel ? cx + x : x;
+        const ay = isRel ? cy + y : y;
+        const arcPts = sampleSvgArc(cx, cy, rx, ry, rot, largeArc, sweep, ax, ay);
+        arcPts.forEach((p) => pushPt(p.x, p.y));
+      }
+      lastCmd = cmd;
+      continue;
+    }
+
+    lastCmd = cmd;
+  }
+
+  if (current && (current as ParsedSubpath).pts.length >= 2) {
+    subpaths.push(current);
+  }
+  return subpaths;
+}
+
 /**
  * Parses an SVG string into an editable RouteMap Maker MapPage.
  * - If exported by RouteMap Maker, restores 100% of fields, layers, houses, symbols, text, lines, and shapes losslessly.
- * - If from an external SVG editor (Inkscape, Illustrator, diagrams.net, Canva), converts vector elements cleanly.
+ * - If from an external SVG editor (ConceptDraw, Inkscape, Illustrator, CorelDRAW, diagrams.net),
+ *   parses <path>, <g transform>, CSS <style>/inline styles, gradients, <use>/<symbol>, and <text>/<tspan>.
  */
 export function importSvgToPage(
   svgText: string,
@@ -807,11 +1616,11 @@ export function importSvgToPage(
         };
       }
     } catch {
-      // Fallback to generic SVG parsing below
+      // Fallback to generic external SVG parsing below
     }
   }
 
-  // 2. Generic external SVG import
+  // 2. External SVG import (ConceptDraw, Illustrator, CorelDRAW, Inkscape, etc.)
   const svgEl = doc.querySelector('svg');
   if (!svgEl) {
     throw new Error('No <svg> root element found');
@@ -828,8 +1637,8 @@ export function importSvgToPage(
       [vbX, vbY, vbW, vbH] = parts;
     }
   } else {
-    const wAttr = parseFloat(svgEl.getAttribute('width') || '');
-    const hAttr = parseFloat(svgEl.getAttribute('height') || '');
+    const wAttr = parseSvgLengthPx(svgEl.getAttribute('width'));
+    const hAttr = parseSvgLengthPx(svgEl.getAttribute('height'));
     if (wAttr > 0 && hAttr > 0) {
       vbW = wAttr;
       vbH = hAttr;
@@ -837,214 +1646,499 @@ export function importSvgToPage(
   }
 
   // Scale external SVG neatly into main drawing area
-  const targetW = 920;
-  const targetH = 700;
+  const targetW = 940;
+  const targetH = 720;
   const fitScale = Math.min(targetW / vbW, targetH / vbH);
-  const offsetX = 220 + (targetW - vbW * fitScale) / 2 - vbX * fitScale;
-  const offsetY = 90 + (targetH - vbH * fitScale) / 2 - vbY * fitScale;
-  const tx = (v: number) => Math.round((v * fitScale + offsetX) * 10) / 10;
-  const ty = (v: number) => Math.round((v * fitScale + offsetY) * 10) / 10;
+  const offsetX = DRAW_AREA.x + 20 + (targetW - vbW * fitScale) / 2 - vbX * fitScale;
+  const offsetY = DRAW_AREA.y + 20 + (targetH - vbH * fitScale) / 2 - vbY * fitScale;
+  const rootMatrix: AffineMatrix = [fitScale, 0, 0, fitScale, offsetX, offsetY];
+
+  const cssRules = parseCssRules(svgEl);
+  const gradients = buildGradientFillMap(svgEl);
+  const idMap = new Map<string, Element>();
+  svgEl.querySelectorAll('[id]').forEach((node) => {
+    const id = node.getAttribute('id');
+    if (id) idMap.set(id, node);
+  });
+
+  const baseStyle: InheritedSvgStyle = {
+    fill: '#000000',
+    stroke: 'none',
+    strokeWidth: 1,
+    dashArray: '',
+    opacity: 1,
+    fillOpacity: 1,
+    strokeOpacity: 1,
+    fontSize: 12,
+    fontWeight: 'normal',
+    fontStyle: 'normal',
+    textAnchor: 'start',
+    display: 'inline',
+    visibility: 'visible',
+  };
 
   const objects: MapObject[] = [];
-  const elements = svgEl.querySelectorAll('rect, circle, ellipse, line, polyline, polygon, text');
+  const SKIP_TAGS = new Set([
+    'defs',
+    'metadata',
+    'style',
+    'title',
+    'desc',
+    'marker',
+    'clippath',
+    'mask',
+    'pattern',
+    'filter',
+    'lineargradient',
+    'radialgradient',
+    'symbol',
+    'script',
+  ]);
 
-  elements.forEach((el) => {
-    if (el.closest('defs, metadata, marker')) return;
-    const tag = el.tagName.toLowerCase();
-    const fill = el.getAttribute('fill') || (tag === 'text' ? '#111827' : 'transparent');
-    const stroke = el.getAttribute('stroke') || (tag === 'text' ? 'transparent' : '#111827');
-    const sw = Math.max(1, parseFloat(el.getAttribute('stroke-width') || '1.5') * fitScale);
-    const opacity = Math.min(1, Math.max(0.05, parseFloat(el.getAttribute('opacity') || '1')));
+  const toCanvasPt = (m: AffineMatrix, x: number, y: number) => {
+    const p = applyMatrixPt(m, x, y);
+    return {
+      x: Math.round(p.x * 10) / 10,
+      y: Math.round(p.y * 10) / 10,
+    };
+  };
 
-    if (tag === 'rect') {
-      const x = parseFloat(el.getAttribute('x') || '0');
-      const y = parseFloat(el.getAttribute('y') || '0');
-      const w = parseFloat(el.getAttribute('width') || '0') * fitScale;
-      const h = parseFloat(el.getAttribute('height') || '0') * fitScale;
-      if (w < 2 || h < 2) return;
+  const simplifyAndFlattenPts = (
+    rawPts: Array<{ x: number; y: number }>,
+    m: AffineMatrix,
+    closed: boolean
+  ): { x0: number; y0: number; rel: number[] } | null => {
+    const pts: Array<{ x: number; y: number }> = [];
+    for (const rp of rawPts) {
+      const tp = toCanvasPt(m, rp.x, rp.y);
+      const prev = pts[pts.length - 1];
+      if (!prev || Math.hypot(tp.x - prev.x, tp.y - prev.y) >= 0.35) {
+        pts.push(tp);
+      }
+    }
+    if (closed && pts.length >= 3) {
+      const first = pts[0];
+      const last = pts[pts.length - 1];
+      if (Math.hypot(first.x - last.x, first.y - last.y) < 0.35) {
+        pts.pop();
+      }
+    }
+    if (pts.length < 2) return null;
+    const x0 = pts[0].x;
+    const y0 = pts[0].y;
+    const rel: number[] = [];
+    for (const p of pts) {
+      rel.push(Math.round((p.x - x0) * 10) / 10, Math.round((p.y - y0) * 10) / 10);
+    }
+    return { x0, y0, rel };
+  };
+
+  const pushPolylineOrPolygon = (
+    rawPts: Array<{ x: number; y: number }>,
+    m: AffineMatrix,
+    closed: boolean,
+    style: InheritedSvgStyle,
+    hasArrowEnd: boolean
+  ) => {
+    const hasFill = style.fill !== 'none' && style.fillOpacity > 0.01;
+    const hasStroke = style.stroke !== 'none' && style.strokeOpacity > 0.01;
+    if (!hasFill && !hasStroke) return;
+
+    const flat = simplifyAndFlattenPts(rawPts, m, closed);
+    if (!flat) return;
+
+    const mScale = matrixAvgScale(m);
+    const sw = Math.max(0.75, Math.round(style.strokeWidth * mScale * 10) / 10);
+    const finalOpacity = Math.min(1, Math.max(0.05, style.opacity));
+
+    if ((closed || (hasFill && rawPts.length >= 3)) && hasFill) {
       objects.push({
         id: generateId('shape'),
         type: 'shape',
-        shapeKind: 'rectangle',
-        x: tx(x),
-        y: ty(y),
-        width: Math.round(w),
-        height: Math.round(h),
-        fill: fill === 'none' ? 'transparent' : fill,
-        stroke: stroke === 'none' ? 'transparent' : stroke,
+        shapeKind: 'polygon',
+        x: flat.x0,
+        y: flat.y0,
+        width: 100,
+        height: 100,
+        points: flat.rel,
+        fill: style.fill,
+        stroke: hasStroke ? style.stroke : 'transparent',
+        strokeWidth: hasStroke ? sw : 0,
+        closed: true,
+        rotation: 0,
+        scaleX: 1,
+        scaleY: 1,
+        opacity: Math.min(1, Math.max(0.05, finalOpacity * style.fillOpacity)),
+        visible: true,
+        locked: false,
+      });
+      return;
+    }
+
+    if (closed && !hasFill && hasStroke && flat.rel.length >= 6) {
+      objects.push({
+        id: generateId('shape'),
+        type: 'shape',
+        shapeKind: 'polygon',
+        x: flat.x0,
+        y: flat.y0,
+        width: 100,
+        height: 100,
+        points: flat.rel,
+        fill: 'transparent',
+        stroke: style.stroke,
         strokeWidth: sw,
         closed: true,
         rotation: 0,
         scaleX: 1,
         scaleY: 1,
-        opacity,
+        opacity: Math.min(1, Math.max(0.05, finalOpacity * style.strokeOpacity)),
         visible: true,
         locked: false,
       });
-    } else if (tag === 'circle') {
-      const cx = parseFloat(el.getAttribute('cx') || '0');
-      const cy = parseFloat(el.getAttribute('cy') || '0');
-      const r = parseFloat(el.getAttribute('r') || '0') * fitScale;
-      if (r < 1.5) return;
-      objects.push({
-        id: generateId('shape'),
-        type: 'shape',
-        shapeKind: 'circle',
-        x: tx(cx) - r,
-        y: ty(cy) - r,
-        width: Math.round(r * 2),
-        height: Math.round(r * 2),
-        fill: fill === 'none' ? 'transparent' : fill,
-        stroke: stroke === 'none' ? 'transparent' : stroke,
-        strokeWidth: sw,
-        closed: true,
-        rotation: 0,
-        scaleX: 1,
-        scaleY: 1,
-        opacity,
-        visible: true,
-        locked: false,
-      });
-    } else if (tag === 'ellipse') {
-      const cx = parseFloat(el.getAttribute('cx') || '0');
-      const cy = parseFloat(el.getAttribute('cy') || '0');
-      const rx = parseFloat(el.getAttribute('rx') || '0') * fitScale;
-      const ry = parseFloat(el.getAttribute('ry') || '0') * fitScale;
-      if (rx < 1.5 || ry < 1.5) return;
-      objects.push({
-        id: generateId('shape'),
-        type: 'shape',
-        shapeKind: 'ellipse',
-        x: tx(cx) - rx,
-        y: ty(cy) - ry,
-        width: Math.round(rx * 2),
-        height: Math.round(ry * 2),
-        fill: fill === 'none' ? 'transparent' : fill,
-        stroke: stroke === 'none' ? 'transparent' : stroke,
-        strokeWidth: sw,
-        closed: true,
-        rotation: 0,
-        scaleX: 1,
-        scaleY: 1,
-        opacity,
-        visible: true,
-        locked: false,
-      });
-    } else if (tag === 'line') {
-      const x1 = tx(parseFloat(el.getAttribute('x1') || '0'));
-      const y1 = ty(parseFloat(el.getAttribute('y1') || '0'));
-      const x2 = tx(parseFloat(el.getAttribute('x2') || '0'));
-      const y2 = ty(parseFloat(el.getAttribute('y2') || '0'));
-      const hasDash = Boolean(el.getAttribute('stroke-dasharray'));
+      return;
+    }
+
+    if (hasStroke) {
+      const hasDash = Boolean(style.dashArray);
       objects.push({
         id: generateId('line'),
         type: 'line',
-        lineKind: 'street',
-        x: x1,
-        y: y1,
-        points: [0, 0, x2 - x1, y2 - y1],
-        stroke: stroke === 'none' ? '#111827' : stroke,
+        lineKind: hasArrowEnd ? 'arrow_line' : hasDash ? 'area_boundary' : 'arrow_line',
+        x: flat.x0,
+        y: flat.y0,
+        points: flat.rel,
+        stroke: style.stroke,
         strokeWidth: sw,
         lineStyle: hasDash ? 'dashed' : 'solid',
         tension: 0,
         arrowStart: false,
-        arrowEnd: Boolean(el.getAttribute('marker-end')),
+        arrowEnd: hasArrowEnd,
         closed: false,
         rotation: 0,
         scaleX: 1,
         scaleY: 1,
-        opacity,
+        opacity: Math.min(1, Math.max(0.05, finalOpacity * style.strokeOpacity)),
         visible: true,
         locked: false,
       });
-    } else if (tag === 'polyline' || tag === 'polygon') {
-      const raw = parsePointsList(el.getAttribute('points'));
-      if (raw.length < 4) return;
-      const absPts = raw.map((v, i) => (i % 2 === 0 ? tx(v) : ty(v)));
-      const x0 = absPts[0];
-      const y0 = absPts[1];
-      const rel = absPts.map((v, i) => (i % 2 === 0 ? v - x0 : v - y0));
-      const isClosed = tag === 'polygon';
-      if (isClosed && fill !== 'none' && fill !== 'transparent') {
+    }
+  };
+
+  const visitElement = (
+    el: Element,
+    parentMatrix: AffineMatrix,
+    parentStyle: InheritedSvgStyle,
+    depth: number,
+    allowDefsTarget = false
+  ) => {
+    if (depth > 32 || objects.length > 8500) return;
+    const tag = el.tagName.toLowerCase();
+    if (!allowDefsTarget && SKIP_TAGS.has(tag)) return;
+
+    const style = resolveElementStyle(el, parentStyle, cssRules, gradients);
+    if (style.display === 'none' || style.visibility === 'hidden') return;
+
+    const localMat = parseSvgTransform(el.getAttribute('transform'));
+    const m = mulMatrix(parentMatrix, localMat);
+    const mScale = matrixAvgScale(m);
+
+    if (tag === 'svg' || tag === 'g' || tag === 'a' || tag === 'symbol') {
+      let childMatrix = m;
+      if (tag === 'symbol') {
+        const symVb = el.getAttribute('viewBox');
+        if (symVb) {
+          const parts = symVb.trim().split(/[\s,]+/).map(Number);
+          if (parts.length === 4 && parts[2] > 0 && parts[3] > 0) {
+            childMatrix = mulMatrix(childMatrix, [1, 0, 0, 1, -parts[0], -parts[1]]);
+          }
+        }
+      }
+      Array.from(el.children).forEach((child) =>
+        visitElement(child, childMatrix, style, depth + 1, false)
+      );
+      return;
+    }
+
+    if (tag === 'use') {
+      const href =
+        el.getAttribute('href') ||
+        el.getAttribute('xlink:href') ||
+        el.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ||
+        '';
+      const targetId = href.replace(/^#/, '').trim();
+      const target = targetId ? idMap.get(targetId) : undefined;
+      if (target) {
+        const ux = parseSvgLengthPx(el.getAttribute('x'));
+        const uy = parseSvgLengthPx(el.getAttribute('y'));
+        let useMat = mulMatrix(m, [1, 0, 0, 1, ux, uy]);
+        const targetVb = target.getAttribute('viewBox');
+        const uw = parseSvgLengthPx(el.getAttribute('width'));
+        const uh = parseSvgLengthPx(el.getAttribute('height'));
+        if (targetVb && uw > 0 && uh > 0) {
+          const p = targetVb.trim().split(/[\s,]+/).map(Number);
+          if (p.length === 4 && p[2] > 0 && p[3] > 0) {
+            useMat = mulMatrix(useMat, [uw / p[2], 0, 0, uh / p[3], 0, 0]);
+          }
+        }
+        visitElement(target, useMat, style, depth + 1, true);
+      }
+      return;
+    }
+
+    const hasFill = style.fill !== 'none' && style.fillOpacity > 0.01;
+    const hasStroke = style.stroke !== 'none' && style.strokeOpacity > 0.01;
+    const sw = Math.max(0.75, Math.round(style.strokeWidth * mScale * 10) / 10);
+    const hasArrowEnd = Boolean(el.getAttribute('marker-end'));
+    const isAxisAligned = Math.abs(m[1]) < 1e-4 && Math.abs(m[2]) < 1e-4 && m[0] > 0 && m[3] > 0;
+
+    if (tag === 'rect') {
+      const x = parseSvgLengthPx(el.getAttribute('x'));
+      const y = parseSvgLengthPx(el.getAttribute('y'));
+      const w = parseSvgLengthPx(el.getAttribute('width'));
+      const h = parseSvgLengthPx(el.getAttribute('height'));
+      if (w <= 0 || h <= 0) return;
+      if (!hasFill && !hasStroke) return;
+
+      if (isAxisAligned) {
+        const tl = toCanvasPt(m, x, y);
+        const rw = Math.round(w * m[0] * 10) / 10;
+        const rh = Math.round(h * m[3] * 10) / 10;
+        if (rw < 1.5 && rh < 1.5) return;
         objects.push({
           id: generateId('shape'),
           type: 'shape',
-          shapeKind: 'polygon',
-          x: x0,
-          y: y0,
-          width: 100,
-          height: 100,
-          points: rel,
-          fill,
-          stroke: stroke === 'none' ? 'transparent' : stroke,
-          strokeWidth: sw,
+          shapeKind: 'rectangle',
+          x: tl.x,
+          y: tl.y,
+          width: rw,
+          height: rh,
+          fill: hasFill ? style.fill : 'transparent',
+          stroke: hasStroke ? style.stroke : 'transparent',
+          strokeWidth: hasStroke ? sw : 0,
           closed: true,
           rotation: 0,
           scaleX: 1,
           scaleY: 1,
-          opacity,
+          opacity: Math.min(1, Math.max(0.05, style.opacity * (hasFill ? style.fillOpacity : style.strokeOpacity))),
           visible: true,
           locked: false,
         });
       } else {
+        pushPolylineOrPolygon(
+          [
+            { x, y },
+            { x: x + w, y },
+            { x: x + w, y: y + h },
+            { x, y: y + h },
+          ],
+          m,
+          true,
+          style,
+          false
+        );
+      }
+      return;
+    }
+
+    if (tag === 'circle') {
+      const cx = parseSvgLengthPx(el.getAttribute('cx'));
+      const cy = parseSvgLengthPx(el.getAttribute('cy'));
+      const r = parseSvgLengthPx(el.getAttribute('r'));
+      if (r <= 0 || (!hasFill && !hasStroke)) return;
+      if (isAxisAligned && Math.abs(m[0] - m[3]) < 1e-3 && r * m[0] >= 8) {
+        const center = toCanvasPt(m, cx, cy);
+        const cr = Math.round(r * m[0] * 10) / 10;
         objects.push({
-          id: generateId('line'),
-          type: 'line',
-          lineKind: 'street',
-          x: x0,
-          y: y0,
-          points: rel,
-          stroke: stroke === 'none' ? '#111827' : stroke,
-          strokeWidth: sw,
-          lineStyle: el.getAttribute('stroke-dasharray') ? 'dashed' : 'solid',
-          tension: 0,
-          arrowStart: false,
-          arrowEnd: Boolean(el.getAttribute('marker-end')),
-          closed: isClosed,
+          id: generateId('shape'),
+          type: 'shape',
+          shapeKind: 'circle',
+          x: Math.round((center.x - cr) * 10) / 10,
+          y: Math.round((center.y - cr) * 10) / 10,
+          width: cr * 2,
+          height: cr * 2,
+          fill: hasFill ? style.fill : 'transparent',
+          stroke: hasStroke ? style.stroke : 'transparent',
+          strokeWidth: hasStroke ? sw : 0,
+          closed: true,
           rotation: 0,
           scaleX: 1,
           scaleY: 1,
-          opacity,
+          opacity: Math.min(1, Math.max(0.05, style.opacity * (hasFill ? style.fillOpacity : style.strokeOpacity))),
           visible: true,
           locked: false,
         });
+      } else {
+        const pts: Array<{ x: number; y: number }> = [];
+        for (let i = 0; i < 16; i++) {
+          const ang = (i / 16) * Math.PI * 2;
+          pts.push({ x: cx + r * Math.cos(ang), y: cy + r * Math.sin(ang) });
+        }
+        pushPolylineOrPolygon(pts, m, true, style, false);
       }
-    } else if (tag === 'text') {
-      const content = (el.textContent || '').trim();
-      if (!content) return;
-      const x = tx(parseFloat(el.getAttribute('x') || '0'));
-      const y = ty(parseFloat(el.getAttribute('y') || '0'));
-      const fs = Math.max(
-        8,
-        Math.min(72, Math.round(parseFloat(el.getAttribute('font-size') || '14') * fitScale))
+      return;
+    }
+
+    if (tag === 'ellipse') {
+      const cx = parseSvgLengthPx(el.getAttribute('cx'));
+      const cy = parseSvgLengthPx(el.getAttribute('cy'));
+      const rx = parseSvgLengthPx(el.getAttribute('rx'));
+      const ry = parseSvgLengthPx(el.getAttribute('ry'));
+      if (rx <= 0 || ry <= 0 || (!hasFill && !hasStroke)) return;
+      if (isAxisAligned && rx * m[0] >= 4 && ry * m[3] >= 4) {
+        const center = toCanvasPt(m, cx, cy);
+        const erx = Math.round(rx * m[0] * 10) / 10;
+        const ery = Math.round(ry * m[3] * 10) / 10;
+        objects.push({
+          id: generateId('shape'),
+          type: 'shape',
+          shapeKind: 'ellipse',
+          x: Math.round((center.x - erx) * 10) / 10,
+          y: Math.round((center.y - ery) * 10) / 10,
+          width: erx * 2,
+          height: ery * 2,
+          fill: hasFill ? style.fill : 'transparent',
+          stroke: hasStroke ? style.stroke : 'transparent',
+          strokeWidth: hasStroke ? sw : 0,
+          closed: true,
+          rotation: 0,
+          scaleX: 1,
+          scaleY: 1,
+          opacity: Math.min(1, Math.max(0.05, style.opacity * (hasFill ? style.fillOpacity : style.strokeOpacity))),
+          visible: true,
+          locked: false,
+        });
+      } else {
+        const pts: Array<{ x: number; y: number }> = [];
+        for (let i = 0; i < 16; i++) {
+          const ang = (i / 16) * Math.PI * 2;
+          pts.push({ x: cx + rx * Math.cos(ang), y: cy + ry * Math.sin(ang) });
+        }
+        pushPolylineOrPolygon(pts, m, true, style, false);
+      }
+      return;
+    }
+
+    if (tag === 'line') {
+      const x1 = parseSvgLengthPx(el.getAttribute('x1'));
+      const y1 = parseSvgLengthPx(el.getAttribute('y1'));
+      const x2 = parseSvgLengthPx(el.getAttribute('x2'));
+      const y2 = parseSvgLengthPx(el.getAttribute('y2'));
+      const lineStyle: InheritedSvgStyle =
+        hasStroke ? style : { ...style, stroke: '#111827', strokeOpacity: 1 };
+      pushPolylineOrPolygon(
+        [
+          { x: x1, y: y1 },
+          { x: x2, y: y2 },
+        ],
+        m,
+        false,
+        { ...lineStyle, fill: 'none' },
+        hasArrowEnd
       );
+      return;
+    }
+
+    if (tag === 'polyline' || tag === 'polygon') {
+      const raw = parsePointsList(el.getAttribute('points'));
+      if (raw.length < 4) return;
+      const pts: Array<{ x: number; y: number }> = [];
+      for (let i = 0; i + 1 < raw.length; i += 2) {
+        pts.push({ x: raw[i], y: raw[i + 1] });
+      }
+      pushPolylineOrPolygon(pts, m, tag === 'polygon', style, hasArrowEnd);
+      return;
+    }
+
+    if (tag === 'path') {
+      const d = el.getAttribute('d');
+      if (!d) return;
+      const subpaths = parseSvgPathToSubpaths(d);
+      subpaths.forEach((sp) => {
+        pushPolylineOrPolygon(sp.pts, m, sp.closed, style, hasArrowEnd);
+      });
+      return;
+    }
+
+    if (tag === 'text') {
+      const rawX = parseSvgLengthPx(el.getAttribute('x'));
+      const rawY = parseSvgLengthPx(el.getAttribute('y'));
+      const tspans = Array.from(el.children).filter(
+        (c) => c.tagName.toLowerCase() === 'tspan'
+      );
+
+      let content = '';
+      let textX = rawX;
+      let textY = rawY;
+      let effStyle = style;
+
+      if (tspans.length > 1 && tspans.some((ts) => ts.hasAttribute('y') || ts.hasAttribute('dy'))) {
+        content = tspans.map((ts) => (ts.textContent || '').trim()).filter(Boolean).join('\n');
+        const firstTs = tspans[0];
+        if (firstTs.hasAttribute('x')) textX = parseSvgLengthPx(firstTs.getAttribute('x'));
+        if (firstTs.hasAttribute('y')) textY = parseSvgLengthPx(firstTs.getAttribute('y'));
+        effStyle = resolveElementStyle(firstTs, style, cssRules, gradients);
+      } else {
+        content = (el.textContent || '').replace(/\s+/g, ' ').trim();
+      }
+
+      if (!content) return;
+      const pos = toCanvasPt(m, textX, textY);
+      const fs = Math.max(7, Math.min(72, Math.round(effStyle.fontSize * mScale)));
       const isUrdu = /[\u0600-\u06FF\u0750-\u077F]/.test(content);
+      const align =
+        effStyle.textAnchor === 'middle'
+          ? 'center'
+          : effStyle.textAnchor === 'end' || isUrdu
+          ? 'right'
+          : 'left';
+      const boxWidth = Math.max(80, Math.round(content.length * fs * 0.65));
+      let adjX = pos.x;
+      if (align === 'center') adjX = pos.x - boxWidth / 2;
+      else if (effStyle.textAnchor === 'end') adjX = pos.x - boxWidth;
+
+      const isBold =
+        effStyle.fontWeight === 'bold' ||
+        effStyle.fontWeight === '700' ||
+        parseInt(effStyle.fontWeight, 10) >= 600;
+      const isItalic = effStyle.fontStyle === 'italic';
+      const fontStyleVal =
+        isBold && isItalic
+          ? 'bold italic'
+          : isBold
+          ? 'bold'
+          : isItalic
+          ? 'italic'
+          : 'normal';
+
       objects.push({
         id: generateId('text'),
         type: 'text',
-        x,
-        y: y - fs,
+        x: Math.round(adjX * 10) / 10,
+        y: Math.round((pos.y - fs) * 10) / 10,
         text: content,
         fontSize: fs,
         fontFamily: isUrdu
           ? '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif'
           : '"DM Sans", sans-serif',
-        fontStyle: el.getAttribute('font-weight') === '700' ? 'bold' : 'normal',
-        fill: fill === 'none' ? '#111827' : fill,
-        align: isUrdu ? 'right' : 'left',
+        fontStyle: fontStyleVal,
+        fill: effStyle.fill === 'none' ? '#111827' : effStyle.fill,
+        align,
         direction: isUrdu ? 'rtl' : 'ltr',
-        width: Math.max(80, Math.round(content.length * fs * 0.65)),
+        width: boxWidth,
         backgroundColor: '#ffffff',
         showBackground: false,
         rotation: 0,
         scaleX: 1,
         scaleY: 1,
-        opacity,
+        opacity: Math.min(1, Math.max(0.05, effStyle.opacity * effStyle.fillOpacity)),
         visible: true,
         locked: false,
       });
     }
-  });
+  };
+
+  visitElement(svgEl, rootMatrix, baseStyle, 0, false);
 
   return {
     page: {

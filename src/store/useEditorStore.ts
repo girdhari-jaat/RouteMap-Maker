@@ -1,9 +1,11 @@
 import { create } from 'zustand';
 import {
   DEFAULT_TEMPLATE_FIELDS,
+  LEGEND_ITEMS,
   LINE_PRESETS,
   MAP_SWATCHES,
   SYMBOL_LIBRARY,
+  getPageLegendItems,
 } from '../constants/template';
 import {
   DEFAULT_LAYER_ORDER,
@@ -18,6 +20,7 @@ import {
   HouseSettings,
   HouseStatus,
   LayerGroupId,
+  LegendItem,
   LineKind,
   LineObject,
   LineSettings,
@@ -191,6 +194,7 @@ interface EditorState {
   selectedIds: string[];
   editingTextId: string | null;
   editingTemplateField: ActiveTemplateEdit | null;
+  editingLegendSlot: number | null;
   contextMenu: ContextMenuState;
   clipboard: MapObject[];
 
@@ -225,6 +229,7 @@ interface EditorState {
   setSelectedIds: (ids: string[]) => void;
   setEditingTextId: (id: string | null) => void;
   setEditingTemplateField: (edit: ActiveTemplateEdit | null) => void;
+  setEditingLegendSlot: (slotIndex: number | null) => void;
   setContextMenu: (menu: ContextMenuState) => void;
   closeContextMenu: () => void;
 
@@ -258,6 +263,8 @@ interface EditorState {
   ) => void;
   updateTemplateOffset: (key: keyof TemplateOffsets, x: number, y: number) => void;
   resetTemplateOffsets: () => void;
+  replaceLegendItem: (slotIndex: number, nextItem: LegendItem, scope?: 'page' | 'all') => void;
+  resetLegendItems: (scope?: 'page' | 'all') => void;
 
   // Background trace image (per page, excluded from exports)
   setTraceImage: (trace: TraceImage | undefined) => void;
@@ -355,6 +362,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   selectedIds: [],
   editingTextId: null,
   editingTemplateField: null,
+  editingLegendSlot: null,
   contextMenu: { visible: false, screenX: 0, screenY: 0, targetId: null },
   clipboard: [],
 
@@ -549,6 +557,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   setSelectedIds: (ids) => set({ selectedIds: ids }),
   setEditingTextId: (id) => set({ editingTextId: id }),
   setEditingTemplateField: (edit) => set({ editingTemplateField: edit }),
+  setEditingLegendSlot: (slotIndex) => set({ editingLegendSlot: slotIndex }),
   setContextMenu: (menu) => set({ contextMenu: menu }),
   closeContextMenu: () =>
     set({ contextMenu: { visible: false, screenX: 0, screenY: 0, targetId: null } }),
@@ -558,7 +567,10 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   toggleGrid: () => set((s) => ({ showGrid: !s.showGrid })),
   toggleSnapToGrid: () => set((s) => ({ snapToGrid: !s.snapToGrid })),
   toggleTemplateUnlocked: () =>
-    set((s) => ({ templateUnlocked: !s.templateUnlocked })),
+    set((s) => ({
+      templateUnlocked: !s.templateUnlocked,
+      editingLegendSlot: s.templateUnlocked ? null : s.editingLegendSlot,
+    })),
   setActiveSidebarTab: (tab) => set({ activeSidebarTab: tab }),
 
   pushHistorySnapshot: (pageId) => {
@@ -637,6 +649,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       selectedIds: [],
       editingTextId: null,
       editingTemplateField: null,
+      editingLegendSlot: null,
       contextMenu: { visible: false, screenX: 0, screenY: 0, targetId: null },
     });
     scheduleSave(get);
@@ -658,6 +671,9 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         aicNo: basePage.fields.aicNo || '',
         teamNo: basePage.fields.teamNo,
       };
+      if (basePage.legendItems) {
+        newPage.legendItems = basePage.legendItems.map((it) => ({ ...it }));
+      }
     }
     set({
       project: {
@@ -669,6 +685,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       selectedIds: [],
       editingTextId: null,
       editingTemplateField: null,
+      editingLegendSlot: null,
     });
     scheduleSave(get);
     get().showToast(`Created ${newPage.name}`);
@@ -697,6 +714,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       houseSettings: { ...src.houseSettings },
       objects: cloneObjects(src.objects).map((o) => ({ ...o, id: generateId(o.type) })),
       templateOffsets: src.templateOffsets ? JSON.parse(JSON.stringify(src.templateOffsets)) : undefined,
+      legendItems: src.legendItems ? src.legendItems.map((it) => ({ ...it })) : undefined,
     };
     const idx = state.project.pages.findIndex((p) => p.id === pageId);
     const pages = [...state.project.pages];
@@ -744,6 +762,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       selectedIds: [],
       editingTextId: null,
       editingTemplateField: null,
+      editingLegendSlot: null,
     });
     scheduleSave(get);
     get().showToast('New project created');
@@ -759,6 +778,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       selectedIds: [],
       editingTextId: null,
       editingTemplateField: null,
+      editingLegendSlot: null,
     });
     scheduleSave(get);
     get().showToast(`Imported "${project.title}"`);
@@ -800,6 +820,38 @@ export const useEditorStore = create<EditorState>((set, get) => ({
             : p
         ),
       },
+    }));
+    scheduleSave(get);
+  },
+
+  replaceLegendItem: (slotIndex, nextItem, scope = 'all') => {
+    if (slotIndex < 0 || slotIndex >= LEGEND_ITEMS.length) return;
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) => {
+          if (scope !== 'all' && p.id !== s.project.activePageId) return p;
+          const base = getPageLegendItems(p.legendItems).map((it) => ({ ...it }));
+          base[slotIndex] = { ...nextItem };
+          return { ...p, legendItems: base };
+        }),
+      },
+      editingLegendSlot: null,
+    }));
+    scheduleSave(get);
+  },
+
+  resetLegendItems: (scope = 'all') => {
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) =>
+          scope === 'all' || p.id === s.project.activePageId
+            ? { ...p, legendItems: undefined }
+            : p
+        ),
+      },
+      editingLegendSlot: null,
     }));
     scheduleSave(get);
   },

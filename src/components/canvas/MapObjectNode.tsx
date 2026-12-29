@@ -25,6 +25,7 @@ import {
 } from '../../utils/linearSymbols';
 import { getHouseStatusColors, KonvaSymbolGraphic } from './KonvaSymbolNode';
 import { LinearSymbolStroke } from './LinearSymbolStroke';
+import { measureTextBackgroundBox } from '../../utils/text';
 
 interface MapObjectNodeProps {
   obj: MapObject;
@@ -190,46 +191,41 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
     if (obj.type === 'text') {
       const t = obj as TextObject;
       if (isEditingText) return null;
-      const lineCount = Math.max(1, t.text.split('\n').length);
-      const isUrdu =
-        t.direction === 'rtl' || /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(t.text);
-      const estHeight = lineCount * t.fontSize * (isUrdu ? 1.8 : 1.35) + 6;
-      const textWidth = Math.max(40, t.width || 160);
+      const box = measureTextBackgroundBox(t);
+      const hasVisibleText = t.text.trim().length > 0;
 
       return (
         <Group {...commonProps}>
-          {t.showBackground && (
+          {t.showBackground && hasVisibleText && (
             <Rect
-              x={-4}
-              y={-2}
-              width={textWidth + 8}
-              height={estHeight}
+              x={box.x}
+              y={box.y}
+              width={box.width}
+              height={box.height}
               fill={t.backgroundColor || '#ffffff'}
+              stroke="rgba(15, 23, 42, 0.16)"
+              strokeWidth={0.6}
               cornerRadius={3}
-              opacity={0.92}
+              opacity={0.96}
             />
           )}
           <Text
             text={t.text || ' '}
             fontSize={t.fontSize}
-            fontFamily={
-              isUrdu && !t.fontFamily.includes('Urdu') && !t.fontFamily.includes('Arabic')
-                ? '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif'
-                : t.fontFamily
-            }
+            fontFamily={box.resolvedFontFamily}
             fontStyle={t.fontStyle}
             fill={t.fill}
-            align={isUrdu && t.align === 'left' ? 'right' : t.align}
-            width={textWidth}
-            lineHeight={isUrdu ? 1.65 : 1.25}
+            align={box.resolvedAlign}
+            width={box.textWidth}
+            lineHeight={box.isUrdu ? 1.65 : 1.25}
             padding={2}
           />
           {isSelected && (
             <Rect
-              x={-3}
-              y={-2}
-              width={textWidth + 6}
-              height={estHeight}
+              x={hasVisibleText ? box.x : -2}
+              y={box.y}
+              width={hasVisibleText ? box.width : box.textWidth + 4}
+              height={box.height}
               stroke="#1d4ed8"
               strokeWidth={1}
               dash={[4, 3]}
@@ -364,7 +360,7 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
             strokeColor={s.color}
             label={s.label}
           />
-          {hasLabel && s.symbolKind !== 'transit_point' && (
+          {hasLabel && s.symbolKind !== 'transit_point' && s.symbolKind !== 'aic_point' && (
             <Text
               x={-65}
               y={half + 2}

@@ -662,6 +662,40 @@ export const KonvaSymbolGraphic: React.FC<KonvaSymbolGraphicProps> = React.memo(
           );
         })()}
 
+        {kind === 'aic_point' && (() => {
+          const aicText = (label && label.trim()) || 'AIC';
+          const len = aicText.length;
+          const fontSize =
+            len <= 3 ? 10.5 : len <= 5 ? 8.6 : len === 6 ? 7.4 : 6.4;
+          return (
+            <Group>
+              <Rect
+                x={1.5}
+                y={5}
+                width={29}
+                height={22}
+                cornerRadius={11}
+                fill="#ea580c"
+                stroke="#9a3412"
+                strokeWidth={1.8}
+              />
+              <Text
+                x={2.5}
+                y={5.5}
+                width={27}
+                height={21}
+                text={aicText}
+                fontSize={fontSize}
+                fontStyle="bold"
+                fontFamily="DM Sans, sans-serif"
+                fill="#ffffff"
+                align="center"
+                verticalAlign="middle"
+              />
+            </Group>
+          );
+        })()}
+
         {kind === 'canal' && (
           <Group>
             <Path

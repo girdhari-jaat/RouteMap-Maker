@@ -9,7 +9,12 @@ import {
   Trash2,
   Unlock,
 } from 'lucide-react';
-import { LINE_PRESETS, MAP_SWATCHES, SYMBOL_LIBRARY } from '../../constants/template';
+import {
+  LINE_PRESETS,
+  MAP_SWATCHES,
+  SYMBOL_LIBRARY,
+  TEXT_BG_SWATCHES,
+} from '../../constants/template';
 import {
   HouseObject,
   HouseStatus,
@@ -291,10 +296,10 @@ export const ContextBar: React.FC = () => {
           const t = singleObj as TextObject;
           return (
             <>
-              <div className="contents mobile-portrait:flex mobile-portrait:items-center mobile-portrait:gap-1.5 mobile-portrait:w-full">
+              <div className="contents mobile-portrait:flex mobile-portrait:items-center mobile-portrait:gap-1 mobile-portrait:w-full">
                 <button
                   onClick={() => setEditingTextId(t.id)}
-                  className="flex items-center gap-1 px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold hover:bg-blue-100 cursor-pointer whitespace-nowrap"
+                  className="flex items-center gap-1 px-2 mobile-portrait:px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold hover:bg-blue-100 cursor-pointer whitespace-nowrap"
                 >
                   <Edit3 className="w-3 h-3" />
                   Edit
@@ -304,7 +309,7 @@ export const ContextBar: React.FC = () => {
                   min={8}
                   max={72}
                   step={1}
-                  widthClass="w-11 mobile-portrait:w-9"
+                  widthClass="w-11 mobile-portrait:w-8"
                   showSteppers
                   title="Font size"
                   onChange={(val) => updateObject(t.id, { fontSize: val }, true)}
@@ -319,7 +324,7 @@ export const ContextBar: React.FC = () => {
                       true
                     )
                   }
-                  className={`px-2 py-0.5 rounded font-bold border cursor-pointer ${
+                  className={`px-2 mobile-portrait:px-1.5 py-0.5 rounded font-bold border cursor-pointer ${
                     t.fontStyle.includes('bold')
                       ? 'bg-blue-50 border-blue-500 text-blue-700'
                       : 'border-slate-300 text-slate-700'
@@ -341,22 +346,61 @@ export const ContextBar: React.FC = () => {
                       true
                     )
                   }
-                  className="px-2 py-0.5 rounded border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
+                  className="px-1.5 mobile-portrait:px-1 py-0.5 rounded border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                 >
                   {t.direction === 'rtl' ? 'اردو' : 'EN'}
                 </button>
-                <button
-                  onClick={() =>
-                    updateObject(t.id, { showBackground: !t.showBackground }, true)
-                  }
-                  className={`px-2 py-0.5 rounded border cursor-pointer whitespace-nowrap ${
-                    t.showBackground
-                      ? 'bg-blue-50 border-blue-500 text-blue-700'
-                      : 'border-slate-300 text-slate-700'
-                  }`}
-                >
-                  BG
-                </button>
+                <div className="flex items-center gap-[3px] mobile-portrait:gap-0.5 ml-auto">
+                  <span className="text-[10px] font-semibold text-slate-500">BG</span>
+                  <button
+                    type="button"
+                    onClick={() => updateObject(t.id, { showBackground: false }, true)}
+                    className={`w-[15px] h-[15px] mobile-portrait:w-3.5 mobile-portrait:h-3.5 rounded-sm border overflow-hidden cursor-pointer shrink-0 ${
+                      !t.showBackground
+                        ? 'border-blue-600 ring-1 ring-blue-400'
+                        : 'border-slate-300'
+                    }`}
+                    title="Transparent (Default)"
+                  >
+                    <svg viewBox="0 0 16 16" className="w-full h-full">
+                      <rect width="16" height="16" fill="#ffffff" />
+                      <path d="M0 0h8v8H0zm8 8h8v8H8z" fill="#e2e8f0" />
+                      <line
+                        x1="2"
+                        y1="14"
+                        x2="14"
+                        y2="2"
+                        stroke="#ef4444"
+                        strokeWidth="1.8"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  </button>
+                  {TEXT_BG_SWATCHES.map((bg) => {
+                    const active =
+                      t.showBackground && (t.backgroundColor || '#ffffff') === bg.value;
+                    return (
+                      <button
+                        key={bg.value}
+                        type="button"
+                        onClick={() =>
+                          updateObject(
+                            t.id,
+                            { showBackground: true, backgroundColor: bg.value },
+                            true
+                          )
+                        }
+                        className={`w-[15px] h-[15px] mobile-portrait:w-3.5 mobile-portrait:h-3.5 rounded-sm border cursor-pointer shrink-0 ${
+                          active
+                            ? 'border-blue-600 ring-1 ring-blue-400'
+                            : 'border-slate-300'
+                        }`}
+                        style={{ backgroundColor: bg.value }}
+                        title={`BG: ${bg.label}`}
+                      />
+                    );
+                  })}
+                </div>
               </div>
               <div className="contents mobile-portrait:flex mobile-portrait:items-center mobile-portrait:justify-between mobile-portrait:gap-2 mobile-portrait:w-full">
                 <div className="flex items-center gap-0.5 mobile-portrait:gap-1">
@@ -460,15 +504,45 @@ export const ContextBar: React.FC = () => {
             <>
               <div className="contents mobile-portrait:flex mobile-portrait:items-center mobile-portrait:gap-1.5 mobile-portrait:w-full">
                 <span className="font-semibold text-slate-600 capitalize whitespace-nowrap">
-                  {s.symbolKind === 'transit_point' ? 'Team #' : s.symbolKind.replace('_', ' ')}
+                  {s.symbolKind === 'transit_point'
+                    ? 'Team #'
+                    : s.symbolKind === 'aic_point'
+                      ? 'AIC #'
+                      : s.symbolKind.replace('_', ' ')}
                 </span>
                 <input
                   type="text"
                   autoCapitalize="words"
                   value={s.label || ''}
                   placeholder={
-                    s.symbolKind === 'transit_point' ? 'e.g. T-1, T18' : 'Label (optional)'
+                    s.symbolKind === 'transit_point'
+                      ? 'e.g. T-1, T-2'
+                      : s.symbolKind === 'aic_point'
+                        ? 'e.g. AIC-1, AIC-2'
+                        : 'Label (optional)'
                   }
+                  onFocus={(e) => {
+                    if (
+                      (s.symbolKind === 'transit_point' || s.symbolKind === 'aic_point') &&
+                      !(s.label || '').trim()
+                    ) {
+                      const prefix = s.symbolKind === 'aic_point' ? 'AIC-' : 'T-';
+                      updateObject(s.id, { label: prefix }, false);
+                      const el = e.currentTarget;
+                      window.requestAnimationFrame(() => {
+                        el.setSelectionRange(prefix.length, prefix.length);
+                      });
+                    }
+                  }}
+                  onBlur={() => {
+                    const bare = (s.label || '').trim();
+                    if (
+                      (s.symbolKind === 'transit_point' && bare === 'T-') ||
+                      (s.symbolKind === 'aic_point' && bare === 'AIC-')
+                    ) {
+                      updateObject(s.id, { label: '' }, false);
+                    }
+                  }}
                   onChange={(e) => {
                     const target = e.currentTarget;
                     if ((e.nativeEvent as InputEvent).isComposing) {

@@ -7,6 +7,7 @@ import { ContextMenu } from './components/toolbar/ContextMenu';
 import { MobileToolsBar } from './components/bottom/MobileToolsBar';
 import { PageBar } from './components/bottom/PageBar';
 import { TemplateEditModal } from './components/modals/TemplateEditModal';
+import { LegendReplaceModal } from './components/modals/LegendReplaceModal';
 import { OfflineIndicator } from './components/common/OfflineIndicator';
 import { useEditorStore } from './store/useEditorStore';
 import { downloadPng, exportProjectToPdf, waitForFonts } from './utils/export';
@@ -120,6 +121,7 @@ export default function App() {
         open={templateFormOpen}
         onClose={() => setTemplateFormOpen(false)}
       />
+      <LegendReplaceModal />
 
       {/* Subtle Offline Indicator */}
       <OfflineIndicator />

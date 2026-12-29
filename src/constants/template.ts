@@ -1,4 +1,5 @@
 import {
+  LegendItem,
   LineKind,
   LineStyle,
   MapDirection,
@@ -292,16 +293,11 @@ export const SYMBOL_LIBRARY: SymbolMeta[] = [
   { kind: 'tower', label: 'Tower', defaultSize: 50, supportsLabel: true },
   { kind: 'hotel', label: 'Hotel', defaultSize: 28, supportsLabel: true },
   { kind: 'transit_point', label: 'Team (T)', defaultSize: 34, supportsLabel: true },
+  { kind: 'aic_point', label: 'AIC', defaultSize: 42, supportsLabel: true },
   { kind: 'compass', label: 'Compass', defaultSize: 64 },
 ];
 
-export interface LegendItem {
-  id: string;
-  label: string;
-  kind: 'line' | 'symbol';
-  lineKind?: LineKind;
-  symbolKind?: SymbolKind;
-}
+export type { LegendItem };
 
 // Exact 18 permanent legend entries matching Reference 3
 export const LEGEND_ITEMS: LegendItem[] = [
@@ -325,6 +321,13 @@ export const LEGEND_ITEMS: LegendItem[] = [
   { id: 'end_house', label: 'End House', kind: 'symbol', symbolKind: 'end_house' },
 ];
 
+export function getPageLegendItems(legendItems?: LegendItem[]): LegendItem[] {
+  if (legendItems && legendItems.length === LEGEND_ITEMS.length) {
+    return legendItems;
+  }
+  return LEGEND_ITEMS;
+}
+
 export const MAP_SWATCHES = [
   '#111827',
   '#1d4ed8',
@@ -341,6 +344,16 @@ export const MAP_SWATCHES = [
   '#dcfce7',
   '#fce7f3',
   '#ffffff',
+];
+
+export const TEXT_BG_SWATCHES: Array<{ label: string; value: string }> = [
+  { label: 'White', value: '#ffffff' },
+  { label: 'Light Yellow', value: '#fef9c3' },
+  { label: 'Light Orange', value: '#ffedd5' },
+  { label: 'Light Green', value: '#dcfce7' },
+  { label: 'Light Blue', value: '#dbeafe' },
+  { label: 'Light Red', value: '#fee2e2' },
+  { label: 'Light Purple', value: '#f3e8ff' },
 ];
 
 export const FONT_FAMILIES = [
