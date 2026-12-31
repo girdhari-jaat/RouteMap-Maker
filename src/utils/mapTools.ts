@@ -266,8 +266,28 @@ export function snapPointToNearestStreet(
   objects: MapObject[],
   maxDist = 68
 ): { x: number; y: number; snapped: boolean } {
-  let bestDist = maxDist;
-  let bestResult: { x: number; y: number } | null = null;
+  const existingHouses = objects.filter(
+    (o): o is HouseObject => o.type === 'house' && o.visible
+  );
+  const isClear = (cx: number, cy: number) => {
+    for (const h of existingHouses) {
+      const minGap = Math.max(12, Math.round(((houseSize + h.size) / 2) * 0.78));
+      if (Math.hypot(cx - h.x, cy - h.y) < minGap) {
+        return false;
+      }
+    }
+    return true;
+  };
+
+  interface StreetCandidate {
+    dist: number;
+    x: number;
+    y: number;
+    tx: number;
+    ty: number;
+  }
+
+  const candidates: StreetCandidate[] = [];
 
   for (const obj of objects) {
     if (obj.type !== 'line' || !obj.visible) continue;
@@ -306,12 +326,13 @@ export function snapPointToNearestStreet(
       const dy = y - qy;
       const dist = Math.hypot(dx, dy);
 
-      if (dist < bestDist) {
-        bestDist = dist;
+      if (dist < maxDist) {
         const len = Math.sqrt(lenSq);
+        const tx = abx / len;
+        const ty = aby / len;
         // Unit perpendicular normal
-        let nx = -aby / len;
-        let ny = abx / len;
+        let nx = -ty;
+        let ny = tx;
         // Flip normal to match the side the user tapped
         const dot = dx * nx + dy * ny;
         if (dot < 0) {
@@ -319,18 +340,45 @@ export function snapPointToNearestStreet(
           ny = -ny;
         }
         const offset = effectiveStroke / 2 + houseSize / 2 + 5;
-        bestResult = {
+        candidates.push({
+          dist,
           x: Math.round(qx + nx * offset),
           y: Math.round(qy + ny * offset),
-        };
+          tx,
+          ty,
+        });
       }
     }
   }
 
-  if (bestResult) {
-    return { x: bestResult.x, y: bestResult.y, snapped: true };
+  if (candidates.length === 0) {
+    return { x, y, snapped: false };
   }
-  return { x, y, snapped: false };
+
+  candidates.sort((a, b) => a.dist - b.dist);
+
+  // 1) Prefer closest street-snapped position that does not overlap any existing house
+  for (const cand of candidates) {
+    if (isClear(cand.x, cand.y)) {
+      return { x: cand.x, y: cand.y, snapped: true };
+    }
+  }
+
+  // 2) All direct snaps overlap (e.g. street crossing or tapping near existing house):
+  //    nudge cleanly along the closest street tangent to the nearest open slot
+  const primary = candidates[0];
+  const step = Math.max(14, Math.round(houseSize * 0.92));
+  for (let k = 1; k <= 3; k += 1) {
+    for (const dir of [1, -1]) {
+      const nx = Math.round(primary.x + primary.tx * step * k * dir);
+      const ny = Math.round(primary.y + primary.ty * step * k * dir);
+      if (isClear(nx, ny)) {
+        return { x: nx, y: ny, snapped: true };
+      }
+    }
+  }
+
+  return { x: primary.x, y: primary.y, snapped: true };
 }
 
 function rectsOverlap(a: RectBox, b: RectBox, pad = 2): boolean {

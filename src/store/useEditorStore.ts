@@ -602,7 +602,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   panY: 0,
   showGrid: true,
   snapToGrid: false,
-  snapToStreet: false,
+  snapToStreet: true,
   groupSelectMode: false,
   showSettlementCountsOnMap: false,
   templateUnlocked: false,

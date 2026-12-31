@@ -57,6 +57,7 @@ const SHAPE_OPTIONS: Array<{ kind: ShapeKind; label: string; icon: React.ReactNo
 export const MobileToolsBar: React.FC = () => {
   const [trayOpen, setTrayOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const trayRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!trayOpen) return;
@@ -101,6 +102,47 @@ export const MobileToolsBar: React.FC = () => {
     project.pages.find((p) => p.id === project.activePageId) || project.pages[0];
   const nextHouseNum = computeNextHouseNumber(activePage);
   const smartFootprintOn = activePage.houseSettings.smartFootprint ?? true;
+  const trayVisible = !isTyping && trayOpen && toolMode !== 'SELECT' && toolMode !== 'ERASE';
+
+  useEffect(() => {
+    const rootStyle = document.documentElement.style;
+    const landscapeMq = window.matchMedia(
+      '(orientation: landscape) and (min-width: 520px) and (max-height: 600px)'
+    );
+    const desktopMq = window.matchMedia('(min-width: 1024px)');
+
+    const syncOffsets = () => {
+      const el = trayRef.current;
+      if (!trayVisible || !el || desktopMq.matches) {
+        rootStyle.setProperty('--mobile-tray-h', '0px');
+        rootStyle.setProperty('--mobile-tray-w', '0px');
+        return;
+      }
+      if (landscapeMq.matches) {
+        rootStyle.setProperty('--mobile-tray-h', '0px');
+        rootStyle.setProperty('--mobile-tray-w', `${el.offsetWidth}px`);
+      } else {
+        rootStyle.setProperty('--mobile-tray-h', `${el.offsetHeight}px`);
+        rootStyle.setProperty('--mobile-tray-w', '0px');
+      }
+    };
+
+    syncOffsets();
+    const ro = new ResizeObserver(syncOffsets);
+    if (trayRef.current) ro.observe(trayRef.current);
+    landscapeMq.addEventListener('change', syncOffsets);
+    desktopMq.addEventListener('change', syncOffsets);
+    window.addEventListener('resize', syncOffsets);
+
+    return () => {
+      ro.disconnect();
+      landscapeMq.removeEventListener('change', syncOffsets);
+      desktopMq.removeEventListener('change', syncOffsets);
+      window.removeEventListener('resize', syncOffsets);
+      rootStyle.setProperty('--mobile-tray-h', '0px');
+      rootStyle.setProperty('--mobile-tray-w', '0px');
+    };
+  }, [trayVisible, toolMode]);
 
   const handleTabClick = (mode: ToolMode) => {
     if (mode === 'SELECT' || mode === 'ERASE') {
@@ -125,7 +167,10 @@ export const MobileToolsBar: React.FC = () => {
     >
       {/* Quick-picker tray: horizontal strip above bar in portrait, vertical drawer beside side bar in landscape */}
       {trayOpen && toolMode !== 'SELECT' && toolMode !== 'ERASE' && (
-        <div className="animate-sheet-up absolute left-0 right-0 bottom-full z-30 border-t border-b border-slate-200/80 bg-slate-50/95 backdrop-blur-md shadow-[0_-8px_24px_rgba(15,23,42,0.12)] px-2.5 pt-1.5 pb-2.5 flex flex-col phone-landscape:flex-col gap-1.5 phone-landscape:left-full phone-landscape:right-auto phone-landscape:top-0 phone-landscape:bottom-0 phone-landscape:w-[162px] phone-landscape:items-stretch phone-landscape:border-t-0 phone-landscape:border-b-0 phone-landscape:border-r phone-landscape:shadow-2xl">
+        <div
+          ref={trayRef}
+          className="animate-sheet-up absolute left-0 right-0 bottom-full z-30 border-t border-b border-slate-200/80 bg-slate-50/95 backdrop-blur-md shadow-[0_-8px_24px_rgba(15,23,42,0.12)] px-2.5 pt-1.5 pb-2.5 flex flex-col phone-landscape:flex-col gap-1.5 phone-landscape:left-full phone-landscape:right-auto phone-landscape:top-0 phone-landscape:bottom-0 phone-landscape:w-[162px] phone-landscape:items-stretch phone-landscape:border-t-0 phone-landscape:border-b-0 phone-landscape:border-r phone-landscape:shadow-2xl"
+        >
           <div className="w-8 h-1 rounded-full bg-slate-300/90 mx-auto shrink-0 phone-landscape:hidden" />
           <div className="flex items-center gap-2 phone-landscape:flex-col phone-landscape:items-stretch phone-landscape:flex-1 phone-landscape:min-h-0">
           <div className="flex-1 min-w-0 min-h-0 overflow-x-auto phone-landscape:overflow-x-hidden phone-landscape:overflow-y-auto editor-scroll flex items-center phone-landscape:flex-col phone-landscape:items-stretch gap-1.5">

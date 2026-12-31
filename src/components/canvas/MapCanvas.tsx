@@ -20,7 +20,7 @@ import {
   Text as KonvaText,
   Transformer,
 } from 'react-konva';
-import { Check, Minus, Plus, X } from 'lucide-react';
+import { Check, Minus, Plus, Undo2, X } from 'lucide-react';
 import {
   DIRECTION_OPTIONS,
   GRID_SIZE,
@@ -91,7 +91,29 @@ interface AreaFillRect {
   verticalFirst: boolean;
 }
 
-const AREA_FILL_PRESETS = [10, 15, 20, 25];
+function computeAreaFillCapacity(
+  width: number,
+  height: number,
+  houseSize: number
+): number {
+  const minCell = Math.max(16, Math.round(houseSize * 0.92));
+  const outerPad = houseSize * 0.72;
+  const cols = Math.max(1, Math.floor(Math.max(0, width - outerPad) / minCell) + 1);
+  const rows = Math.max(1, Math.floor(Math.max(0, height - outerPad) / minCell) + 1);
+  return Math.min(60, Math.max(1, cols * rows));
+}
+
+function computeAreaFillPresets(maxFit: number): number[] {
+  if (maxFit <= 4) {
+    return Array.from({ length: maxFit }, (_, i) => i + 1);
+  }
+  const set = new Set<number>();
+  for (let k = 1; k <= 4; k += 1) {
+    set.add(Math.max(1, Math.min(maxFit, Math.round((maxFit * k) / 4))));
+  }
+  set.add(maxFit);
+  return Array.from(set).sort((a, b) => a - b);
+}
 const PROMPT_LABEL_SYMBOLS = new Set<SymbolKind>([
   'transit_point',
   'aic_point',
@@ -1429,6 +1451,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         const steps = Math.floor(dist / spacing);
         const ux = dx / dist;
         const uy = dy / dist;
+        const minGap = Math.max(12, Math.round(hSize * 0.78));
+        const occupied: Array<{ x: number; y: number; size: number }> =
+          activePage.objects.flatMap((o) =>
+            o.type === 'house' && o.visible ? [{ x: o.x, y: o.y, size: o.size }] : []
+          );
         const pts: Array<{ x: number; y: number }> = [];
         for (let i = 1; i <= steps; i++) {
           const rx = last.x + ux * spacing * i;
@@ -1437,13 +1464,23 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
             ? snapPointToNearestStreet(rx, ry, hSize, activePage.objects)
             : { x: rx, y: ry };
           const p = clampToDrawArea(snappedPt.x, snappedPt.y, hPad);
-          pts.push(p);
+          const overlaps = occupied.some(
+            (h) =>
+              Math.hypot(p.x - h.x, p.y - h.y) <
+              Math.min(minGap, Math.round(((hSize + h.size) / 2) * 0.78))
+          );
+          if (!overlaps) {
+            occupied.push({ x: p.x, y: p.y, size: hSize });
+            pts.push(p);
+          }
         }
         if (pts.length > 0) {
           swipeHouseLastPtRef.current = pts[pts.length - 1];
           swipeHouseCountRef.current += pts.length;
           addHousesBatchAt(pts, !swipeHouseSnapshotDoneRef.current);
           swipeHouseSnapshotDoneRef.current = true;
+        } else if (dist >= spacing * 1.5) {
+          swipeHouseLastPtRef.current = curPt;
         }
       }
       return;
@@ -1556,10 +1593,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       const height = Math.abs(drag.y2 - drag.y1);
       if (width >= 28 && height >= 24) {
         const hSize = activePage.houseSettings.size;
-        const approxCols = Math.max(1, Math.floor(width / Math.max(20, hSize * 1.3)));
-        const approxRows = Math.max(1, Math.floor(height / Math.max(20, hSize * 1.3)));
-        const suggested = Math.min(25, Math.max(10, Math.round((approxCols * approxRows) / 5) * 5));
-        setAreaFillCount(suggested);
+        const maxFit = computeAreaFillCapacity(width, height, hSize);
+        setAreaFillCount(maxFit);
         setPendingAreaFill({
           x,
           y,
@@ -2575,19 +2610,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
               : pendingAreaFill;
             if (!activeBox || (activeBox.width < 12 && activeBox.height < 12)) return null;
             const hSize = activePage.houseSettings.size;
+            const maxFit = computeAreaFillCapacity(activeBox.width, activeBox.height, hSize);
             const previewCount = pendingAreaFill
-              ? areaFillCount
-              : Math.min(
-                  25,
-                  Math.max(
-                    10,
-                    Math.round(
-                      (Math.max(1, Math.floor(activeBox.width / Math.max(20, hSize * 1.3))) *
-                        Math.max(1, Math.floor(activeBox.height / Math.max(20, hSize * 1.3)))) /
-                        5
-                    ) * 5
-                  )
-                );
+              ? Math.min(areaFillCount, maxFit)
+              : maxFit;
             const previewPts =
               activeBox.width >= 28 && activeBox.height >= 24
                 ? computeAreaFillHousePoints(activeBox, previewCount, hSize, DRAW_AREA)
@@ -2738,9 +2764,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
 
       {/* Floating segmented zoom control (+ | Fit | −) */}
       <div
+        style={{
+          bottom: 'calc(12px + var(--mobile-tray-h, 0px))',
+          left: 'calc(12px + var(--mobile-tray-w, 0px))',
+        }}
         className={`${
           editingTextObj || editingTemplateField ? 'compact-tools:hidden ' : ''
-        }absolute bottom-3 right-3 z-20 flex items-center bg-white/95 backdrop-blur-sm border border-slate-200 rounded-full shadow-md divide-x divide-slate-200 overflow-hidden no-print`}
+        }absolute z-30 flex items-center bg-white/95 backdrop-blur-sm border border-slate-200 rounded-full shadow-md divide-x divide-slate-200 overflow-hidden no-print transition-[bottom,left] duration-150`}
       >
         <button
           type="button"
@@ -2771,6 +2801,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
 
       {/* Floating Area Box Fill Confirmation Popup */}
       {pendingAreaFill && (() => {
+        const hSize = activePage.houseSettings.size;
+        const maxFit = computeAreaFillCapacity(
+          pendingAreaFill.width,
+          pendingAreaFill.height,
+          hSize
+        );
+        const safeCount = Math.max(1, Math.min(maxFit, areaFillCount));
+        const presets = computeAreaFillPresets(maxFit);
         const startNum = computeNextHouseNumber(activePage);
         const boxCenterX = (pendingAreaFill.x + pendingAreaFill.width / 2) * zoom + panX;
         const boxBottomY = (pendingAreaFill.y + pendingAreaFill.height) * zoom + panY;
@@ -2789,7 +2827,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-bold text-slate-800">
-                Fill Area · #{startNum}–{startNum + areaFillCount - 1}
+                Fill Area · #{startNum}–{startNum + safeCount - 1}
+              </span>
+              <span className="text-[10px] text-slate-500 ml-auto mr-1.5 tabular-nums">
+                max {maxFit}
               </span>
               <button
                 type="button"
@@ -2800,14 +2841,17 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                 <X className="w-3.5 h-3.5" />
               </button>
             </div>
-            <div className="grid grid-cols-4 gap-1 mb-2">
-              {AREA_FILL_PRESETS.map((n) => (
+            <div
+              className="grid gap-1 mb-2"
+              style={{ gridTemplateColumns: `repeat(${presets.length}, minmax(0, 1fr))` }}
+            >
+              {presets.map((n) => (
                 <button
                   key={n}
                   type="button"
                   onClick={() => setAreaFillCount(n)}
                   className={`py-1 rounded-md text-xs font-bold border cursor-pointer transition-colors ${
-                    areaFillCount === n
+                    safeCount === n
                       ? 'bg-blue-700 border-blue-700 text-white'
                       : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-blue-50'
                   }`}
@@ -2820,18 +2864,20 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
               <div className="flex items-center rounded-md border border-slate-200 bg-slate-50 overflow-hidden shrink-0">
                 <button
                   type="button"
-                  onClick={() => setAreaFillCount((c) => Math.max(1, c - 1))}
-                  className="px-2 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200 cursor-pointer"
+                  onClick={() => setAreaFillCount((c) => Math.max(1, Math.min(maxFit, c) - 1))}
+                  disabled={safeCount <= 1}
+                  className="px-2 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-35 cursor-pointer"
                 >
                   −
                 </button>
                 <span className="px-2 text-xs font-bold text-slate-900 tabular-nums min-w-[28px] text-center">
-                  {areaFillCount}
+                  {safeCount}
                 </span>
                 <button
                   type="button"
-                  onClick={() => setAreaFillCount((c) => Math.min(60, c + 1))}
-                  className="px-2 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200 cursor-pointer"
+                  onClick={() => setAreaFillCount((c) => Math.min(maxFit, c + 1))}
+                  disabled={safeCount >= maxFit}
+                  className="px-2 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200 disabled:opacity-35 cursor-pointer"
                 >
                   +
                 </button>
@@ -2841,8 +2887,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                 onClick={() => {
                   const pts = computeAreaFillHousePoints(
                     pendingAreaFill,
-                    areaFillCount,
-                    activePage.houseSettings.size,
+                    safeCount,
+                    hSize,
                     DRAW_AREA
                   );
                   const created = addHousesBatchAt(pts, true);
@@ -2856,36 +2902,21 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                 className="flex-1 flex items-center justify-center gap-1 py-1.5 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-semibold cursor-pointer"
               >
                 <Check className="w-3.5 h-3.5" />
-                Place {areaFillCount}
+                Place {safeCount}
               </button>
             </div>
           </div>
         );
       })()}
 
-      {/* Floating Finish / Cancel control while drawing multi-point line or polygon */}
+      {/* Floating icon-only controls while drawing multi-point line or polygon: X (red cancel), Undo (orange remove last point), ✓ (green finish) */}
       {(drawingLinePoints.length >= 2 || drawingPolygonPoints.length >= 2) && (
-        <div className="absolute bottom-3 left-3 z-20 w-max max-w-[calc(100vw-176px)] flex items-center gap-1.5 bg-slate-900/95 backdrop-blur-sm text-white px-2.5 py-1.5 rounded-full shadow-lg text-xs font-medium whitespace-nowrap no-print">
-          <span className="sm:hidden tabular-nums font-semibold pl-0.5">
-            {drawingLinePoints.length >= 2
-              ? `${drawingLinePoints.length / 2} pts`
-              : `${drawingPolygonPoints.length / 2} pts`}
-          </span>
-          <span className="hidden sm:inline pl-0.5">
-            {drawingLinePoints.length >= 2
-              ? `Drawing line (${drawingLinePoints.length / 2} pts) · Double-tap to finish`
-              : `Drawing polygon (${drawingPolygonPoints.length / 2} pts) · Double-tap to close`}
-          </span>
-          {(drawingLinePoints.length >= 4 || drawingPolygonPoints.length >= 6) && (
-            <button
-              type="button"
-              onClick={drawingLinePoints.length >= 2 ? finishActiveLine : finishActivePolygon}
-              className="flex items-center gap-1 bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white px-2.5 py-1 rounded-full text-[11px] font-semibold cursor-pointer shrink-0"
-            >
-              <Check className="w-3.5 h-3.5" />
-              Finish
-            </button>
-          )}
+        <div
+          style={{
+            bottom: 'calc(12px + var(--mobile-tray-h, 0px))',
+          }}
+          className="absolute right-3 z-30 flex items-center gap-0.5 bg-white/95 backdrop-blur-md border border-slate-200/90 p-1 rounded-full shadow-lg divide-x divide-slate-100 no-print transition-[bottom] duration-150"
+        >
           <button
             type="button"
             onClick={() => {
@@ -2898,11 +2929,49 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
               setDrawingPolygonPoints([]);
               setHoverPoint(null);
             }}
-            className="flex items-center justify-center bg-slate-700 hover:bg-slate-600 text-white w-6 h-6 rounded-full text-xs cursor-pointer shrink-0"
+            className="flex items-center justify-center w-9 h-9 rounded-full hover:bg-red-50 active:bg-red-100 text-red-600 cursor-pointer transition-colors shrink-0"
             title="Cancel"
             aria-label="Cancel drawing"
           >
-            <X className="w-3.5 h-3.5" />
+            <X className="w-5 h-5 stroke-[2.5]" />
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (drawingLinePointsRef.current.length >= 2) {
+                const next = drawingLinePointsRef.current.slice(0, -2);
+                drawingLinePointsRef.current = next;
+                isDraggingLineRef.current = false;
+                lineDragStartPtRef.current = null;
+                lineDragMovedRef.current = false;
+                lastLineDragPtRef.current = null;
+                setDrawingLinePoints(next);
+                setHoverPoint(null);
+              } else if (drawingPolygonPoints.length >= 2) {
+                const next = drawingPolygonPoints.slice(0, -2);
+                setDrawingPolygonPoints(next);
+                setHoverPoint(null);
+              }
+            }}
+            className="flex items-center justify-center w-9 h-9 rounded-full hover:bg-orange-50 active:bg-orange-100 text-orange-500 cursor-pointer transition-colors shrink-0"
+            title="Undo last point"
+            aria-label="Undo last point"
+          >
+            <Undo2 className="w-5 h-5 stroke-[2.4]" />
+          </button>
+          <button
+            type="button"
+            disabled={
+              drawingLinePoints.length >= 2
+                ? drawingLinePoints.length < 4
+                : drawingPolygonPoints.length < 6
+            }
+            onClick={drawingLinePoints.length >= 2 ? finishActiveLine : finishActivePolygon}
+            className="flex items-center justify-center w-9 h-9 rounded-full hover:bg-emerald-50 active:bg-emerald-100 disabled:opacity-35 disabled:pointer-events-none text-emerald-600 cursor-pointer transition-colors shrink-0"
+            title="Finish"
+            aria-label="Finish drawing"
+          >
+            <Check className="w-5 h-5 stroke-[2.75]" />
           </button>
         </div>
       )}
