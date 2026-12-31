@@ -851,7 +851,7 @@ function renderTemplateSvg(page: MapPage): string {
         <text x="0" y="25" font-family="DM Sans, sans-serif" font-size="11.5" font-weight="700" fill="#111827">CVS</text>
         <g transform="translate(42,20) scale(${24 / 32}) translate(-16,-16)">${renderSymbolSvgBody('cvs')}</g>
         <rect x="58" y="7" width="132" height="26" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
-        <text x="63" y="24" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="11" font-weight="700" fill="${TEMPLATE_COLORS.cvsPurple}">${escXml(page.fields.cvsLabel || '')}</text>
+        <text x="63" y="24" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="11" font-weight="700" fill="${TEMPLATE_COLORS.cvsPurple}">${escXml(page.fields.cvsLabel?.trim() || page.fields.endHouseLabel || '')}</text>
       </g>
       ${(() => {
         const dir = page.fields.direction || 'N';
@@ -880,7 +880,7 @@ function renderTemplateSvg(page: MapPage): string {
         <text x="0" y="25" font-family="DM Sans, sans-serif" font-size="13" font-weight="700" fill="#111827">CVS</text>
         <g transform="translate(48,20) scale(${26 / 32}) translate(-16,-16)">${renderSymbolSvgBody('cvs')}</g>
         <rect x="65" y="7" width="159" height="26" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
-        <text x="70" y="24" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="12" font-weight="700" fill="${TEMPLATE_COLORS.cvsPurple}">${escXml(page.fields.cvsLabel || '')}</text>
+        <text x="70" y="24" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="12" font-weight="700" fill="${TEMPLATE_COLORS.cvsPurple}">${escXml(page.fields.cvsLabel?.trim() || page.fields.endHouseLabel || '')}</text>
       </g>
       ${(() => {
         const dir = page.fields.direction || 'N';

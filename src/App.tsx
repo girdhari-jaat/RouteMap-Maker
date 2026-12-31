@@ -159,11 +159,12 @@ export default function App() {
         onOpenTemplateForm={() => setTemplateFormOpen(true)}
         onOpenSettlementCounts={() => setSettlementCountsOpen(true)}
         onToggleMobileSidebar={() => setMobileSidebarOpen((v) => !v)}
+        mobileSidebarOpen={mobileSidebarOpen}
         isExporting={isExporting}
       />
 
       {/* Main Editor Body */}
-      <div className="flex-1 flex flex-col md:flex-row phone-landscape:flex-row min-h-0 overflow-hidden relative no-print">
+      <div className="flex-1 flex flex-col lg:flex-row phone-landscape:flex-row min-h-0 overflow-hidden relative no-print">
         <LeftSidebar
           mobileOpen={mobileSidebarOpen}
           onCloseMobile={() => setMobileSidebarOpen(false)}
@@ -171,7 +172,7 @@ export default function App() {
 
         <MobileToolsBar />
 
-        <main className="order-1 md:order-none phone-landscape:order-2 flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden phone-landscape:pr-[var(--safe-right)] phone-landscape:pb-[var(--safe-bottom)]">
+        <main className="relative order-1 lg:order-none phone-landscape:order-2 flex-1 flex flex-col min-w-0 min-h-0 overflow-hidden phone-landscape:pr-[var(--safe-right)] phone-landscape:pb-[var(--safe-bottom)]">
           <ContextBar />
           <MapCanvas ref={canvasRef} />
         </main>
@@ -206,7 +207,7 @@ export default function App() {
 
       {/* Subtle Toast Notification */}
       {toastMessage && (
-        <div className="fixed bottom-[calc(7rem+var(--safe-bottom))] md:bottom-12 phone-landscape:bottom-[calc(1rem+var(--safe-bottom))] left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-medium px-3.5 py-2 rounded-lg shadow-lg pointer-events-none no-print">
+        <div className="fixed bottom-[calc(7rem+var(--safe-bottom))] lg:bottom-12 phone-landscape:bottom-[calc(1rem+var(--safe-bottom))] left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-medium px-3.5 py-2 rounded-lg shadow-lg pointer-events-none no-print">
           {toastMessage}
         </div>
       )}

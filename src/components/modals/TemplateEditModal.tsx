@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { DIRECTION_OPTIONS } from '../../constants/template';
 import { TemplateFields } from '../../types/map';
@@ -20,13 +20,42 @@ export const TemplateEditModal: React.FC<TemplateEditModalProps> = ({
 }) => {
   const project = useEditorStore((s) => s.project);
   const updateTemplateField = useEditorStore((s) => s.updateTemplateField);
+  const fieldsContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
+
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key !== 'Enter' || e.nativeEvent.isComposing) return;
+    e.preventDefault();
+    const container = fieldsContainerRef.current;
+    if (!container) return;
+    const inputs = Array.from(
+      container.querySelectorAll<HTMLInputElement>('input:not([disabled])')
+    );
+    const idx = inputs.indexOf(e.currentTarget);
+    if (idx >= 0 && idx < inputs.length - 1) {
+      const next = inputs[idx + 1];
+      next.focus();
+      next.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    } else {
+      onClose();
+    }
+  };
 
   const page =
     project.pages.find((p) => p.id === project.activePageId) || project.pages[0];
   const autoCount = countHouses(page);
   const autoSchMCount = countSchoolsAndMadarsas(page);
+  const autoCvsLabel = (page.fields.endHouseLabel || '').trim();
   const currentDirection = page.fields.direction || 'N';
 
   const fields: Array<{
@@ -34,24 +63,35 @@ export const TemplateEditModal: React.FC<TemplateEditModalProps> = ({
     label: string;
     placeholder: string;
     shared?: boolean;
+    numeric?: boolean;
   }> = [
     { key: 'villageName', label: 'Village Name', placeholder: 'e.g. Kharoro Charan', shared: true },
     { key: 'uc', label: 'U.C (Union Council)', placeholder: 'e.g. Kharoro Charan', shared: true },
-    { key: 'teamNo', label: 'Team No', placeholder: 'e.g. 04', shared: true },
-    { key: 'dayNo', label: 'Day No', placeholder: 'e.g. 1' },
+    { key: 'teamNo', label: 'Team No', placeholder: 'e.g. 04', shared: true, numeric: true },
+    { key: 'dayNo', label: 'Day No', placeholder: 'e.g. 1', numeric: true },
     {
       key: 'housesOverride',
       label: `Houses # (Auto: ${autoCount})`,
       placeholder: `Leave blank for auto (${autoCount})`,
+      numeric: true,
     },
     {
       key: 'schM',
       label: `Sch:/M # (Auto: ${autoSchMCount})`,
       placeholder: `Leave blank for auto (${autoSchMCount})`,
+      numeric: true,
     },
     { key: 'firstHouseLabel', label: '1st House Label', placeholder: 'Starting house name' },
     { key: 'endHouseLabel', label: 'End House Label', placeholder: 'Ending house name' },
-    { key: 'cvsLabel', label: 'CVS (Community Vaccine Site)', placeholder: 'CVS household name' },
+    {
+      key: 'cvsLabel',
+      label: autoCvsLabel
+        ? `CVS (Auto: ${autoCvsLabel})`
+        : 'CVS (Community Vaccine Site)',
+      placeholder: autoCvsLabel
+        ? `Leave blank for End House (${autoCvsLabel})`
+        : 'CVS household name (blank = End House)',
+    },
   ];
 
   const renderFieldInput = (f: (typeof fields)[number], extraClass = '') => (
@@ -74,12 +114,20 @@ export const TemplateEditModal: React.FC<TemplateEditModalProps> = ({
       </span>
       <input
         type="text"
-        autoCapitalize="words"
+        inputMode={f.numeric ? 'numeric' : 'text'}
+        pattern={f.numeric ? '[0-9]*' : undefined}
+        enterKeyHint={f.key === 'cvsLabel' ? 'done' : 'next'}
+        autoCapitalize={f.numeric ? 'none' : 'words'}
         value={page.fields[f.key] || ''}
         placeholder={f.placeholder}
+        onKeyDown={handleInputKeyDown}
         onChange={(e) => {
           const target = e.currentTarget;
           const scope = f.shared ? 'all' : 'page';
+          if (f.numeric) {
+            updateTemplateField(f.key, target.value.replace(/\D+/g, ''), scope);
+            return;
+          }
           if ((e.nativeEvent as InputEvent).isComposing) {
             updateTemplateField(f.key, target.value, scope);
           } else {
@@ -89,6 +137,7 @@ export const TemplateEditModal: React.FC<TemplateEditModalProps> = ({
           }
         }}
         onCompositionEnd={(e) => {
+          if (f.numeric) return;
           const target = e.currentTarget;
           const scope = f.shared ? 'all' : 'page';
           applyCapitalizeWithCursor(target, target.value, (val) =>
@@ -115,7 +164,10 @@ export const TemplateEditModal: React.FC<TemplateEditModalProps> = ({
           </button>
         </div>
 
-        <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[70vh] overflow-y-auto">
+        <div
+          ref={fieldsContainerRef}
+          className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[70vh] overflow-y-auto"
+        >
           {renderFieldInput(fields[0])}
           {renderFieldInput(fields[1])}
 
@@ -133,8 +185,11 @@ export const TemplateEditModal: React.FC<TemplateEditModalProps> = ({
                 <input
                   type="text"
                   inputMode="numeric"
+                  pattern="[0-9]*"
+                  enterKeyHint="next"
                   value={page.fields.aicNo || ''}
                   placeholder="2"
+                  onKeyDown={handleInputKeyDown}
                   onChange={(e) =>
                     updateTemplateField(
                       'aicNo',
@@ -147,9 +202,11 @@ export const TemplateEditModal: React.FC<TemplateEditModalProps> = ({
               </div>
               <input
                 type="text"
+                enterKeyHint="next"
                 autoCapitalize="words"
                 value={page.fields.aic || ''}
                 placeholder="e.g. Girdhari Lal"
+                onKeyDown={handleInputKeyDown}
                 onChange={(e) => {
                   const target = e.currentTarget;
                   if ((e.nativeEvent as InputEvent).isComposing) {

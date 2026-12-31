@@ -446,9 +446,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     const w = el.clientWidth;
     const h = el.clientHeight;
     if (w <= 0 || h <= 0) return;
-    const pad = w < 640 ? 10 : 36;
-    const scaleX = (w - pad * 2) / PAGE_WIDTH;
-    const scaleY = (h - pad * 2) / PAGE_HEIGHT;
+    const padX = w < 640 ? 10 : 36;
+    const padY = w < 640 ? 10 : 46;
+    const scaleX = (w - padX * 2) / PAGE_WIDTH;
+    const scaleY = (h - padY * 2) / PAGE_HEIGHT;
     const nextZoom = Math.min(1.8, Math.max(0.25, Math.min(scaleX, scaleY)));
     const nextPanX = (w - PAGE_WIDTH * nextZoom) / 2;
     const nextPanY = (h - PAGE_HEIGHT * nextZoom) / 2;
@@ -472,7 +473,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     const el = containerRef.current;
     if (!el) return;
     const updateSize = () => {
-      setViewportSize({ width: el.clientWidth, height: el.clientHeight });
+      const nw = el.clientWidth;
+      const nh = el.clientHeight;
+      setViewportSize((prev) =>
+        prev.width === nw && prev.height === nh ? prev : { width: nw, height: nh }
+      );
     };
     updateSize();
     const ro = new ResizeObserver(updateSize);
@@ -3323,64 +3328,80 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                 />
               </>
             ) : (
-              <>
-                <span className="text-[10px] font-semibold text-slate-500 px-1 whitespace-nowrap">
-                  {editingTemplateField.label}
-                </span>
-                <input
-                  ref={templateInputRef}
-                  type="text"
-                  autoCapitalize="words"
-                  value={
-                    activePage.fields[editingTemplateField.field as keyof TemplateFields] ||
-                    ''
-                  }
-                  placeholder={
-                    editingTemplateField.field === 'housesOverride'
-                      ? `Auto (${autoHouseCount})`
-                      : 'Enter value'
-                  }
-                  onChange={(e) => {
-                    const target = e.currentTarget;
-                    const field = editingTemplateField.field as keyof TemplateFields;
-                    const scope = field === 'villageName' ? 'page' : undefined;
-                    if ((e.nativeEvent as InputEvent).isComposing) {
-                      updateTemplateField(field, target.value, scope);
-                    } else {
-                      applyCapitalizeWithCursor(target, target.value, (val) =>
-                        updateTemplateField(field, val, scope)
-                      );
-                    }
-                  }}
-                  onCompositionEnd={(e) => {
-                    const target = e.currentTarget;
-                    const field = editingTemplateField.field as keyof TemplateFields;
-                    const scope = field === 'villageName' ? 'page' : undefined;
-                    applyCapitalizeWithCursor(target, target.value, (val) =>
-                      updateTemplateField(field, val, scope)
-                    );
-                  }}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === 'Escape') {
-                      setEditingTemplateField(null);
-                    }
-                  }}
-                  className="w-40 px-2 py-1 text-xs font-semibold text-slate-900 bg-slate-50 rounded outline-none border border-slate-200 focus:border-blue-500"
-                />
-                {editingTemplateField.field === 'housesOverride' &&
-                  activePage.fields.housesOverride !== '' && (
-                    <button
-                      onMouseDown={(e) => {
-                        e.preventDefault();
-                        updateTemplateField('housesOverride', '');
-                        setEditingTemplateField(null);
+              (() => {
+                const isNumericField =
+                  editingTemplateField.field === 'teamNo' ||
+                  editingTemplateField.field === 'dayNo' ||
+                  editingTemplateField.field === 'housesOverride' ||
+                  editingTemplateField.field === 'schM';
+                return (
+                  <>
+                    <span className="text-[10px] font-semibold text-slate-500 px-1 whitespace-nowrap">
+                      {editingTemplateField.label}
+                    </span>
+                    <input
+                      ref={templateInputRef}
+                      type="text"
+                      inputMode={isNumericField ? 'numeric' : 'text'}
+                      pattern={isNumericField ? '[0-9]*' : undefined}
+                      autoCapitalize={isNumericField ? 'none' : 'words'}
+                      value={
+                        activePage.fields[editingTemplateField.field as keyof TemplateFields] ||
+                        ''
+                      }
+                      placeholder={
+                        editingTemplateField.field === 'housesOverride'
+                          ? `Auto (${autoHouseCount})`
+                          : 'Enter value'
+                      }
+                      onChange={(e) => {
+                        const target = e.currentTarget;
+                        const field = editingTemplateField.field as keyof TemplateFields;
+                        const scope = field === 'villageName' ? 'page' : undefined;
+                        if (isNumericField) {
+                          updateTemplateField(field, target.value.replace(/\D+/g, ''), scope);
+                          return;
+                        }
+                        if ((e.nativeEvent as InputEvent).isComposing) {
+                          updateTemplateField(field, target.value, scope);
+                        } else {
+                          applyCapitalizeWithCursor(target, target.value, (val) =>
+                            updateTemplateField(field, val, scope)
+                          );
+                        }
                       }}
-                      className="px-1.5 py-1 text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-700 rounded cursor-pointer"
-                    >
-                      Auto
-                    </button>
-                  )}
-              </>
+                      onCompositionEnd={(e) => {
+                        if (isNumericField) return;
+                        const target = e.currentTarget;
+                        const field = editingTemplateField.field as keyof TemplateFields;
+                        const scope = field === 'villageName' ? 'page' : undefined;
+                        applyCapitalizeWithCursor(target, target.value, (val) =>
+                          updateTemplateField(field, val, scope)
+                        );
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter' || e.key === 'Escape') {
+                          setEditingTemplateField(null);
+                        }
+                      }}
+                      className="w-40 px-2 py-1 text-xs font-semibold text-slate-900 bg-slate-50 rounded outline-none border border-slate-200 focus:border-blue-500"
+                    />
+                    {editingTemplateField.field === 'housesOverride' &&
+                      activePage.fields.housesOverride !== '' && (
+                        <button
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            updateTemplateField('housesOverride', '');
+                            setEditingTemplateField(null);
+                          }}
+                          className="px-1.5 py-1 text-[10px] bg-slate-100 hover:bg-slate-200 text-slate-700 rounded cursor-pointer"
+                        >
+                          Auto
+                        </button>
+                      )}
+                  </>
+                );
+              })()
             )}
           </div>
         </div>

@@ -40,6 +40,7 @@ interface TopToolbarProps {
   onOpenTemplateForm: () => void;
   onOpenSettlementCounts: () => void;
   onToggleMobileSidebar: () => void;
+  mobileSidebarOpen?: boolean;
   isExporting: boolean;
 }
 
@@ -51,6 +52,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   onOpenTemplateForm,
   onOpenSettlementCounts,
   onToggleMobileSidebar,
+  mobileSidebarOpen = false,
   isExporting,
 }) => {
   const [fileMenuOpen, setFileMenuOpen] = useState(false);
@@ -194,9 +196,10 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       <div className="order-1 flex items-center gap-1 min-w-0 shrink-0">
         <button
           onClick={onToggleMobileSidebar}
-          className={`${iconBtn} lg:hidden`}
-          title="Tools"
+          className={`${mobileSidebarOpen ? activeBtn : iconBtn} lg:hidden`}
+          title={mobileSidebarOpen ? 'Hide Tools Panel' : 'Show Tools Panel'}
           aria-label="Toggle tools panel"
+          aria-pressed={mobileSidebarOpen}
         >
           <Menu className="w-4 h-4" />
         </button>
@@ -312,9 +315,9 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         </div>
       </div>
 
-      {/* Row 2 on Mobile Portrait / Middle on Landscape & Desktop (Order 2, Portrait Order 3) */}
-      <div className="order-2 mobile-portrait:order-3 mobile-portrait:basis-full mobile-portrait:border-t mobile-portrait:border-slate-100 mobile-portrait:pt-1 mobile-portrait:justify-between flex items-center gap-1 min-w-0">
-        <div className="w-px h-5 bg-slate-200 mx-0.5 hidden sm:block" />
+      {/* Row 2 on Mobile Portrait / Centered on Desktop (Order 2, Portrait Order 3) */}
+      <div className="order-2 mobile-portrait:order-3 mobile-portrait:basis-full mobile-portrait:border-t mobile-portrait:border-slate-100 mobile-portrait:pt-1 mobile-portrait:justify-between lg:mx-auto flex items-center gap-1 min-w-0">
+        <div className="w-px h-5 bg-slate-200 mx-0.5 hidden sm:block lg:hidden" />
 
         {/* Undo / Redo */}
         <button onClick={undo} disabled={!canUndo} className={iconBtn} title="Undo (Ctrl+Z)">
@@ -348,7 +351,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           })()}
 
           {traceMenuOpen && (
-            <div className="fixed sm:absolute left-3 right-3 sm:left-auto sm:right-0 top-14 mobile-portrait:top-[84px] sm:top-10 sm:w-64 bg-white border border-slate-200 rounded-xl shadow-2xl p-3 z-50">
+            <div className="fixed sm:absolute left-3 right-3 sm:left-0 sm:right-auto top-14 mobile-portrait:top-[84px] sm:top-10 sm:w-64 bg-white border border-slate-200 rounded-xl shadow-2xl p-3 z-50">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold text-slate-900">
                   Background Trace
@@ -396,7 +399,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
       </div>
 
       {/* Row 1 Right (Order 3, Portrait Order 2): Save, Export PNG, Export PDF, Print + Mobile Overflow */}
-      <div className="order-3 mobile-portrait:order-2 ml-auto flex items-center gap-1 shrink-0">
+      <div className="order-3 mobile-portrait:order-2 ml-auto lg:ml-0 flex items-center gap-1 shrink-0">
         <PWAInstallButton variant="toolbar" />
 
         <button
@@ -580,13 +583,13 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
                   Reset Template Layout
                 </button>
               )}
-              <div className="my-1 border-t border-slate-100 md:hidden" />
+              <div className="my-1 border-t border-slate-100 lg:hidden mobile-portrait:hidden" />
               <button
                 onClick={() => {
                   setMoreMenuOpen(false);
                   toggleGrid();
                 }}
-                className="w-full px-3 py-2 flex md:hidden items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                className="w-full px-3 py-2 flex lg:hidden mobile-portrait:hidden items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
               >
                 <Grid3X3 className="w-3.5 h-3.5" />
                 Grid: {showGrid ? 'ON' : 'OFF'}
@@ -596,7 +599,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
                   setMoreMenuOpen(false);
                   toggleSnapToGrid();
                 }}
-                className="w-full px-3 py-2 flex md:hidden items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                className="w-full px-3 py-2 flex lg:hidden mobile-portrait:hidden items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
               >
                 <Magnet className="w-3.5 h-3.5" />
                 Snap: {snapToGrid ? 'ON' : 'OFF'}

@@ -68,7 +68,7 @@ export const ContextBar: React.FC = () => {
       const preset = LINE_PRESETS[lineSettings.kind];
       const styled = isLinearSymbolLineKind(lineSettings.kind);
       return (
-        <div className="min-h-[38px] bg-white border-b border-slate-200 px-2.5 py-1 flex items-center gap-2 overflow-x-auto mobile-portrait:flex-wrap mobile-portrait:overflow-x-visible mobile-portrait:gap-x-1.5 mobile-portrait:gap-y-1.5 mobile-portrait:py-1.5 editor-scroll text-xs shrink-0 no-print">
+        <div className="absolute top-0 left-0 right-0 z-30 min-h-[38px] bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-[0_2px_10px_rgba(15,23,42,0.06)] px-2.5 py-1 flex items-center gap-2 overflow-x-auto mobile-portrait:flex-wrap mobile-portrait:overflow-x-visible mobile-portrait:gap-x-1.5 mobile-portrait:gap-y-1.5 mobile-portrait:py-1.5 editor-scroll text-xs shrink-0 no-print">
           <div className="contents mobile-portrait:flex mobile-portrait:items-center mobile-portrait:gap-1.5 mobile-portrait:w-full">
             <span className="font-semibold text-blue-700 whitespace-nowrap">
               {preset?.label || 'Line'}
@@ -152,7 +152,7 @@ export const ContextBar: React.FC = () => {
     if (toolMode === 'SYMBOL') {
       const meta = SYMBOL_LIBRARY.find((m) => m.kind === activeSymbolKind);
       return (
-        <div className="min-h-[38px] bg-white border-b border-slate-200 px-2.5 py-1 flex items-center gap-2 overflow-x-auto editor-scroll text-xs shrink-0 no-print">
+        <div className="absolute top-0 left-0 right-0 z-30 min-h-[38px] bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-[0_2px_10px_rgba(15,23,42,0.06)] px-2.5 py-1 flex items-center gap-2 overflow-x-auto editor-scroll text-xs shrink-0 no-print">
           <span className="font-semibold text-blue-700 whitespace-nowrap">
             {meta?.label || activeSymbolKind.replace('_', ' ')}
           </span>
@@ -178,7 +178,7 @@ export const ContextBar: React.FC = () => {
 
     if (toolMode === 'ERASE') {
       return (
-        <div className="min-h-[38px] bg-red-50/80 border-b border-red-200 px-2.5 py-1 flex items-center justify-between gap-2 overflow-x-auto editor-scroll text-xs shrink-0 no-print">
+        <div className="absolute top-0 left-0 right-0 z-30 min-h-[38px] bg-red-50/95 backdrop-blur-md border-b border-red-200 shadow-[0_2px_10px_rgba(15,23,42,0.06)] px-2.5 py-1 flex items-center justify-between gap-2 overflow-x-auto editor-scroll text-xs shrink-0 no-print">
           <div className="flex items-center gap-2 whitespace-nowrap">
             <span className="flex items-center gap-1 font-semibold text-red-700">
               <Eraser className="w-3.5 h-3.5" />
@@ -201,7 +201,7 @@ export const ContextBar: React.FC = () => {
 
     if (groupSelectMode) {
       return (
-        <div className="min-h-[38px] bg-blue-50/80 border-b border-blue-200 px-2.5 py-1 flex items-center justify-between gap-2 overflow-x-auto editor-scroll text-xs shrink-0 no-print">
+        <div className="absolute top-0 left-0 right-0 z-30 min-h-[38px] bg-blue-50/95 backdrop-blur-md border-b border-blue-200 shadow-[0_2px_10px_rgba(15,23,42,0.06)] px-2.5 py-1 flex items-center justify-between gap-2 overflow-x-auto editor-scroll text-xs shrink-0 no-print">
           <div className="flex items-center gap-2 whitespace-nowrap">
             <span className="flex items-center gap-1 font-semibold text-blue-700">
               <BoxSelect className="w-3.5 h-3.5" />
@@ -236,7 +236,7 @@ export const ContextBar: React.FC = () => {
     'flex items-center justify-center w-7 h-7 mobile-portrait:w-6 mobile-portrait:h-6 rounded hover:bg-slate-100 text-slate-700 cursor-pointer shrink-0';
 
   const actionsEl = (
-    <div className="flex items-center gap-0.5 shrink-0 mobile-portrait:ml-auto">
+    <div className="flex items-center gap-0.5 shrink-0 ml-auto md:pl-2.5 md:border-l md:border-slate-200">
       <button onClick={() => bringForward()} className={btnCls} title="Bring Forward">
         <ArrowUp className="w-3.5 h-3.5" />
       </button>
@@ -270,7 +270,7 @@ export const ContextBar: React.FC = () => {
   );
 
   return (
-    <div className="min-h-[38px] bg-white border-b border-slate-200 px-2.5 py-1 flex items-center gap-2 overflow-x-auto mobile-portrait:flex-wrap mobile-portrait:overflow-x-visible mobile-portrait:gap-x-1.5 mobile-portrait:gap-y-1.5 mobile-portrait:py-1.5 editor-scroll text-xs shrink-0 no-print">
+    <div className="absolute top-0 left-0 right-0 z-30 min-h-[38px] bg-white/95 backdrop-blur-md border-b border-slate-200/90 shadow-[0_2px_10px_rgba(15,23,42,0.06)] px-2.5 py-1 flex items-center gap-2 overflow-x-auto mobile-portrait:flex-wrap mobile-portrait:overflow-x-visible mobile-portrait:gap-x-1.5 mobile-portrait:gap-y-1.5 mobile-portrait:py-1.5 editor-scroll text-xs shrink-0 no-print">
       {!singleObj ? (
         <div className="contents mobile-portrait:flex mobile-portrait:items-center mobile-portrait:justify-between mobile-portrait:w-full">
           <div className="flex items-center gap-2 whitespace-nowrap">
@@ -287,7 +287,6 @@ export const ContextBar: React.FC = () => {
               </button>
             )}
           </div>
-          <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0 mobile-portrait:hidden" />
           {actionsEl}
         </div>
       ) : singleObj.type === 'house' ? (
@@ -332,7 +331,6 @@ export const ContextBar: React.FC = () => {
                   />
                 </div>
               </div>
-              <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0 mobile-portrait:hidden" />
               <div className="contents mobile-portrait:flex mobile-portrait:items-center mobile-portrait:justify-end mobile-portrait:w-full">
                 {actionsEl}
               </div>
@@ -398,7 +396,7 @@ export const ContextBar: React.FC = () => {
                 >
                   {t.direction === 'rtl' ? 'اردو' : 'EN'}
                 </button>
-                <div className="flex items-center gap-[3px] mobile-portrait:gap-0.5 ml-auto">
+                <div className="flex items-center gap-[3px] mobile-portrait:gap-0.5 mobile-portrait:ml-auto">
                   <span className="text-[10px] font-semibold text-slate-500">BG</span>
                   <button
                     type="button"
@@ -465,7 +463,6 @@ export const ContextBar: React.FC = () => {
                     />
                   ))}
                 </div>
-                <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0 mobile-portrait:hidden" />
                 {actionsEl}
               </div>
             </>
@@ -539,7 +536,6 @@ export const ContextBar: React.FC = () => {
                     />
                   ))}
                 </div>
-                <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0 mobile-portrait:hidden" />
                 {actionsEl}
               </div>
             </>
@@ -632,7 +628,6 @@ export const ContextBar: React.FC = () => {
                   );
                 })()}
               </div>
-              <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0 mobile-portrait:hidden" />
               <div className="contents mobile-portrait:flex mobile-portrait:items-center mobile-portrait:justify-end mobile-portrait:w-full">
                 {actionsEl}
               </div>
@@ -678,7 +673,6 @@ export const ContextBar: React.FC = () => {
                     />
                   ))}
                 </div>
-                <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0 mobile-portrait:hidden" />
                 {actionsEl}
               </div>
             </>

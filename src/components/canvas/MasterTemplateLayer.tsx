@@ -612,7 +612,7 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
                   <KonvaSymbolGraphic kind="cvs" size={24} />
                 </Group>
                 <Rect x={58} y={7} width={132} height={26} fill="#ffffff" stroke="#e2e8f0" strokeWidth={1} />
-                <Text x={63} y={8} width={122} height={24} text={fields.cvsLabel || ''} fontSize={11} fontStyle="bold" fontFamily="DM Sans, Noto Sans Arabic, sans-serif" fill={TEMPLATE_COLORS.cvsPurple} verticalAlign="middle" ellipsis wrap="none" listening={false} />
+                <Text x={63} y={8} width={122} height={24} text={fields.cvsLabel?.trim() || fields.endHouseLabel || ''} fontSize={11} fontStyle="bold" fontFamily="DM Sans, Noto Sans Arabic, sans-serif" fill={TEMPLATE_COLORS.cvsPurple} verticalAlign="middle" ellipsis wrap="none" listening={false} />
               </Group>
             </>
           ) : (
@@ -859,7 +859,7 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
                   y={8}
                   width={149}
                   height={24}
-                  text={fields.cvsLabel || ''}
+                  text={fields.cvsLabel?.trim() || fields.endHouseLabel || ''}
                   fontSize={12}
                   fontStyle="bold"
                   fontFamily="DM Sans, Noto Sans Arabic, sans-serif"

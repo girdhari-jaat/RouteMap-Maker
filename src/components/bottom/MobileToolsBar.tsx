@@ -121,11 +121,11 @@ export const MobileToolsBar: React.FC = () => {
       ref={rootRef}
       className={`${
         isTyping ? 'hidden' : 'hidden compact-tools:flex'
-      } order-2 md:order-none phone-landscape:order-1 flex-col phone-landscape:flex-row shrink-0 z-20 relative no-print bg-white/95 backdrop-blur-md border-t border-slate-200/80 shadow-[0_-4px_18px_rgba(15,23,42,0.06)] phone-landscape:border-t-0 phone-landscape:border-r phone-landscape:shadow-none phone-landscape:h-full phone-landscape:pl-[var(--safe-left)] phone-landscape:pb-[var(--safe-bottom)]`}
+      } order-2 lg:order-none phone-landscape:order-1 flex-col phone-landscape:flex-row shrink-0 z-30 relative no-print bg-white/95 backdrop-blur-md border-t border-slate-200/80 shadow-[0_-4px_18px_rgba(15,23,42,0.06)] phone-landscape:border-t-0 phone-landscape:border-r phone-landscape:shadow-none phone-landscape:h-full phone-landscape:pl-[var(--safe-left)] phone-landscape:pb-[var(--safe-bottom)]`}
     >
       {/* Quick-picker tray: horizontal strip above bar in portrait, vertical drawer beside side bar in landscape */}
       {trayOpen && toolMode !== 'SELECT' && toolMode !== 'ERASE' && (
-        <div className="animate-sheet-up border-b border-slate-200/80 bg-slate-50/95 backdrop-blur-md px-2.5 pt-1.5 pb-2.5 flex flex-col phone-landscape:flex-col gap-1.5 phone-landscape:absolute phone-landscape:left-full phone-landscape:top-0 phone-landscape:bottom-0 phone-landscape:z-30 phone-landscape:w-[162px] phone-landscape:items-stretch phone-landscape:border-b-0 phone-landscape:border-r phone-landscape:shadow-2xl">
+        <div className="animate-sheet-up absolute left-0 right-0 bottom-full z-30 border-t border-b border-slate-200/80 bg-slate-50/95 backdrop-blur-md shadow-[0_-8px_24px_rgba(15,23,42,0.12)] px-2.5 pt-1.5 pb-2.5 flex flex-col phone-landscape:flex-col gap-1.5 phone-landscape:left-full phone-landscape:right-auto phone-landscape:top-0 phone-landscape:bottom-0 phone-landscape:w-[162px] phone-landscape:items-stretch phone-landscape:border-t-0 phone-landscape:border-b-0 phone-landscape:border-r phone-landscape:shadow-2xl">
           <div className="w-8 h-1 rounded-full bg-slate-300/90 mx-auto shrink-0 phone-landscape:hidden" />
           <div className="flex items-center gap-2 phone-landscape:flex-col phone-landscape:items-stretch phone-landscape:flex-1 phone-landscape:min-h-0">
           <div className="flex-1 min-w-0 min-h-0 overflow-x-auto phone-landscape:overflow-x-hidden phone-landscape:overflow-y-auto editor-scroll flex items-center phone-landscape:flex-col phone-landscape:items-stretch gap-1.5">

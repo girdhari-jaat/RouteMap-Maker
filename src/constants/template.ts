@@ -262,7 +262,7 @@ export const LINE_PRESETS: Record<LineKind, LinePreset> = {
   },
   watercourse: {
     kind: 'watercourse',
-    label: 'Watercourse',
+    label: 'Canal',
     stroke: '#5eead4',
     strokeWidth: 10,
     lineStyle: 'solid',
@@ -302,7 +302,6 @@ export const LINE_ORDER: LineKind[] = [
   'arrow_line',
   'double_arrow',
   'watercourse',
-  'canal',
   'railway',
 ];
 

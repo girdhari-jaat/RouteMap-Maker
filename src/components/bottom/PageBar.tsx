@@ -3,6 +3,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  MoreHorizontal,
   Pencil,
   Plus,
   RectangleHorizontal,
@@ -236,8 +237,8 @@ export const PageBar: React.FC = () => {
                   }
                 }}
                 style={{ WebkitTouchCallout: 'none' }}
-                title="Long press for Rename, Orientation, Copy, or Delete"
-                className={`flex items-center gap-1 px-3 h-8 rounded-lg text-xs font-semibold cursor-pointer transition-all whitespace-nowrap shrink-0 border select-none ${
+                title="Click to switch · Right-click or menu for Rename, Orientation, Copy, Delete"
+                className={`group flex items-center gap-1 px-3 h-8 rounded-lg text-xs font-semibold cursor-pointer transition-all whitespace-nowrap shrink-0 border select-none ${
                   isActive
                     ? 'bg-white border-blue-600/90 text-blue-800 shadow-xs'
                     : 'bg-transparent border-transparent text-slate-600 hover:bg-slate-200/60'
@@ -257,7 +258,27 @@ export const PageBar: React.FC = () => {
                     className="w-20 px-1 py-0 bg-blue-50 rounded outline-none text-xs select-text"
                   />
                 ) : (
-                  <span>{page.name}</span>
+                  <>
+                    <span>{page.name}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        cancelLongPress();
+                        const tabEl = e.currentTarget.parentElement || e.currentTarget;
+                        openMenuForPage(page.id, tabEl);
+                      }}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onTouchStart={(e) => e.stopPropagation()}
+                      className={`hidden md:inline-flex items-center justify-center w-4 h-4 -mr-1 rounded hover:bg-slate-200/80 text-slate-400 hover:text-slate-700 cursor-pointer transition-opacity ${
+                        isActive ? 'opacity-80 hover:opacity-100' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'
+                      }`}
+                      title="Page options"
+                      aria-label={`Options for ${page.name}`}
+                    >
+                      <MoreHorizontal className="w-3.5 h-3.5" />
+                    </button>
+                  </>
                 )}
               </div>
             );
