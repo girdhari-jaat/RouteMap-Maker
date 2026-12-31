@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { Home, MapPin, X } from 'lucide-react';
 import { useEditorStore } from '../../store/useEditorStore';
 import { computeSettlementCounts, formatHouseRanges } from '../../utils/mapTools';
@@ -29,6 +29,15 @@ export const SettlementCountsModal: React.FC<SettlementCountsModalProps> = ({
     () => computeSettlementCounts(activePage),
     [activePage]
   );
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
 
   if (!open) return null;
 

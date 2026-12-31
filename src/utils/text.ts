@@ -75,6 +75,7 @@ export function measureTextBackgroundBox(t: TextObject): {
 
   const measuredW = Math.min(textBoxWidth - padding * 2, probe.getTextWidth());
   const measuredH = probe.height();
+  probe.destroy();
 
   const padX = 4;
   const bgW = Math.max(8, measuredW + padX * 2);

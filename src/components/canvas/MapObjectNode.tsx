@@ -272,8 +272,8 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
           <Circle
             x={0}
             y={0}
-            radius={Math.max(18, half + 5)}
-            fill="rgba(0,0,0,0.001)"
+            radius={Math.max(20, half + 6)}
+            fill="rgba(0,0,0,0.01)"
           />
           {isSelected && (
             <Circle
@@ -293,24 +293,29 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
             fillColor={fill}
           />
           {/* Status badge for special houses */}
-          {colors.badgeColor && colors.badgeText && (
-            <Group x={half - 3} y={-half + 3} listening={false}>
-              <Circle radius={6.5} fill={colors.badgeColor} />
-              <Text
-                x={-6}
-                y={-5}
-                width={12}
-                height={10}
-                text={colors.badgeText}
-                fontSize={8}
-                fontStyle="bold"
-                fontFamily="DM Sans, sans-serif"
-                fill="#ffffff"
-                align="center"
-                verticalAlign="middle"
-              />
-            </Group>
-          )}
+          {colors.badgeColor && colors.badgeText && (() => {
+            const isStartEnd = h.status === 'start' || h.status === 'end';
+            const badgeRadius = isStartEnd ? 9.5 : 6.5;
+            const badgeFont = isStartEnd ? 12 : 8;
+            return (
+              <Group x={half - 3} y={-half + 3} listening={false}>
+                <Circle radius={badgeRadius} fill={colors.badgeColor} />
+                <Text
+                  x={-badgeRadius}
+                  y={-badgeRadius}
+                  width={badgeRadius * 2}
+                  height={badgeRadius * 2}
+                  text={colors.badgeText}
+                  fontSize={badgeFont}
+                  fontStyle="bold"
+                  fontFamily="DM Sans, sans-serif"
+                  fill="#ffffff"
+                  align="center"
+                  verticalAlign="middle"
+                />
+              </Group>
+            );
+          })()}
           {/* House Number */}
           <Text
             x={numX}
@@ -352,8 +357,8 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
           <Circle
             x={0}
             y={0}
-            radius={Math.max(18, half + 4)}
-            fill="rgba(0,0,0,0.001)"
+            radius={Math.max(20, half + 6)}
+            fill="rgba(0,0,0,0.01)"
           />
           {isSelected && (
             <Rect
@@ -388,7 +393,6 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
               }
               fill="#111827"
               align="center"
-              listening={false}
             />
           )}
         </Group>
@@ -633,6 +637,35 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
         );
       }
       if ((sh.shapeKind === 'polygon' || sh.shapeKind === 'freehand') && sh.points) {
+        const polygonHandles: React.ReactNode[] = [];
+        if (sh.shapeKind === 'polygon' && isSingleSelected && isSelectMode && !sh.locked) {
+          for (let i = 0; i < sh.points.length; i += 2) {
+            const vi = i / 2;
+            polygonHandles.push(
+              <Circle
+                key={vi}
+                x={sh.points[i]}
+                y={sh.points[i + 1]}
+                radius={7}
+                fill="#ffffff"
+                stroke="#1d4ed8"
+                strokeWidth={2}
+                draggable
+                onDragStart={(e) => {
+                  e.cancelBubble = true;
+                }}
+                onDragMove={(e) => {
+                  e.cancelBubble = true;
+                  onVertexDrag(sh.id, vi, e.target.x(), e.target.y(), false);
+                }}
+                onDragEnd={(e) => {
+                  e.cancelBubble = true;
+                  onVertexDrag(sh.id, vi, e.target.x(), e.target.y(), true);
+                }}
+              />
+            );
+          }
+        }
         return (
           <Group {...commonProps}>
             <Line
@@ -659,6 +692,7 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
                 listening={false}
               />
             )}
+            {polygonHandles}
           </Group>
         );
       }

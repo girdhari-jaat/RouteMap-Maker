@@ -80,6 +80,16 @@ async function writeWithFallbackName(
   }
 }
 
+function base64ToBlob(rawBase64: string, mimeType: string): Blob {
+  const binary = atob(rawBase64);
+  const len = binary.length;
+  const bytes = new Uint8Array(len);
+  for (let i = 0; i < len; i += 1) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mimeType });
+}
+
 function triggerWebDownload(
   filename: string,
   data: string,
@@ -90,10 +100,12 @@ function triggerWebDownload(
   let objectUrl: string | null = null;
 
   if (encoding === 'base64') {
-    if (data.startsWith('data:')) {
-      a.href = data;
-    } else {
-      a.href = `data:${mimeType};base64,${data}`;
+    try {
+      const blob = base64ToBlob(stripDataUrlPrefix(data), mimeType);
+      objectUrl = URL.createObjectURL(blob);
+      a.href = objectUrl;
+    } catch {
+      a.href = data.startsWith('data:') ? data : `data:${mimeType};base64,${data}`;
     }
   } else {
     const blob = new Blob([data], { type: `${mimeType};charset=utf-8` });
@@ -108,7 +120,7 @@ function triggerWebDownload(
 
   if (objectUrl) {
     // Give the browser a moment to start the download before revoking
-    window.setTimeout(() => URL.revokeObjectURL(objectUrl!), 1500);
+    window.setTimeout(() => URL.revokeObjectURL(objectUrl!), 2000);
   }
 }
 

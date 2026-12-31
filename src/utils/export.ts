@@ -6,7 +6,10 @@ import { saveFileUniversal, SaveFileResult, sanitizeFilename } from './nativeSav
 export async function waitForFonts(): Promise<void> {
   if ('fonts' in document) {
     try {
-      await document.fonts.ready;
+      await Promise.race([
+        document.fonts.ready,
+        new Promise<void>((resolve) => window.setTimeout(resolve, 3000)),
+      ]);
     } catch {
       // ignore
     }

@@ -379,11 +379,7 @@ function collectObstacleBoxes(objects: MapObject[]): RectBox[] {
         continue;
       }
       if (w * h > 30000) continue;
-      if (obj.shapeKind === 'circle' || obj.shapeKind === 'ellipse') {
-        boxes.push({ minX: obj.x - w / 2, minY: obj.y - h / 2, maxX: obj.x + w / 2, maxY: obj.y + h / 2 });
-      } else {
-        boxes.push({ minX: obj.x, minY: obj.y, maxX: obj.x + w, maxY: obj.y + h });
-      }
+      boxes.push({ minX: obj.x, minY: obj.y, maxX: obj.x + w, maxY: obj.y + h });
       continue;
     }
 

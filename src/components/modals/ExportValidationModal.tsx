@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { AlertCircle, AlertTriangle, X } from 'lucide-react';
 import { ValidationIssue } from '../../utils/mapTools';
 
@@ -17,6 +17,15 @@ export const ExportValidationModal: React.FC<ExportValidationModalProps> = ({
   onCancel,
   onExportAnyway,
 }) => {
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onCancel]);
+
   if (!open) return null;
 
   const errorCount = issues.filter((i) => i.severity === 'error').length;

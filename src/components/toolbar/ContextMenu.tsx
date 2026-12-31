@@ -37,13 +37,22 @@ export const ContextMenu: React.FC = () => {
 
   useEffect(() => {
     if (!contextMenu.visible) return;
-    const onDown = (e: MouseEvent) => {
+    const onDown = (e: MouseEvent | TouchEvent) => {
       if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         closeContextMenu();
       }
     };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') closeContextMenu();
+    };
     window.addEventListener('mousedown', onDown);
-    return () => window.removeEventListener('mousedown', onDown);
+    window.addEventListener('touchstart', onDown, { passive: true });
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('mousedown', onDown);
+      window.removeEventListener('touchstart', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
   }, [contextMenu.visible, closeContextMenu]);
 
   if (!contextMenu.visible || !contextMenu.targetId) return null;
@@ -60,7 +69,7 @@ export const ContextMenu: React.FC = () => {
     <div
       ref={menuRef}
       style={{ left: Math.max(8, left), top: Math.max(8, top) }}
-      className="fixed z-50 w-48 bg-white border border-slate-200 rounded-lg shadow-2xl py-1 text-xs no-print"
+      className="fixed z-50 w-48 max-h-[calc(100dvh-16px)] overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-2xl py-1 text-xs no-print"
     >
       {obj.type === 'house' && (
         <>

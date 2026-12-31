@@ -34,6 +34,14 @@ export const TraceImagePanel: React.FC<TraceImagePanelProps> = ({ compact = fals
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      showToast('Please select a valid image file');
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      showToast('Image is too large (max 25 MB)');
+      return;
+    }
     setLoading(true);
     try {
       const compressed = await compressTraceImage(file, activePage.orientation);

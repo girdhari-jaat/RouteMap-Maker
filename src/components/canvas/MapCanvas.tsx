@@ -505,7 +505,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     setFreehandPoints(null);
   }, [toolMode, housePlacementMode, activePage.id, activeShapeKind, lineSettings.kind]);
 
-  // Attach Konva Transformer only when Resize mode is ON AND zoomed in (>= 80%)
+  // Attach Konva Transformer whenever Resize Handles mode is ON
   useEffect(() => {
     const tr = trRef.current;
     const stage = stageRef.current;
@@ -514,8 +514,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       toolMode !== 'SELECT' ||
       selectedIds.length === 0 ||
       editingTextId ||
-      !resizeHandlesEnabled ||
-      zoom < 0.8
+      !resizeHandlesEnabled
     ) {
       tr.nodes([]);
       tr.getLayer()?.batchDraw();
@@ -527,14 +526,19 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       if (!obj || obj.locked || !obj.visible) continue;
       const gState = getLayerGroupState(activePage, getObjectLayerGroup(obj));
       if (gState.locked || !gState.visible) continue;
-      // Don't attach box transformer to single selected line (we show vertex handles)
-      if (obj.type === 'line' && selectedIds.length === 1) continue;
+      // Don't attach box transformer to single selected line or polygon (we show vertex handles)
+      if (
+        selectedIds.length === 1 &&
+        (obj.type === 'line' || (obj.type === 'shape' && obj.shapeKind === 'polygon'))
+      ) {
+        continue;
+      }
       const node = stage.findOne(`#${id}`);
       if (node) nodes.push(node);
     }
     tr.nodes(nodes);
     tr.getLayer()?.batchDraw();
-  }, [selectedIds, activePage, toolMode, editingTextId, resizeHandlesEnabled, zoom]);
+  }, [selectedIds, activePage, toolMode, editingTextId, resizeHandlesEnabled]);
 
   // Auto-focus inline text editor for instant mobile keyboard popup
   useEffect(() => {
@@ -834,6 +838,203 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     setPan(pointer.x - mousePointTo.x * newScale, pointer.y - mousePointTo.y * newScale);
   };
 
+  // Bulletproof erase hit-test: checks direct event target, hit-canvas intersection,
+  // and top-to-bottom geometric proximity (covers symbols, labels, thin lines, & mobile touch)
+  const eraseAtEvent = (
+    e: Konva.KonvaEventObject<MouseEvent | TouchEvent>,
+    recordHistory: boolean,
+    notifyLocked: boolean
+  ): boolean => {
+    const stage = stageRef.current;
+    const tryEraseNodeChain = (startNode: Konva.Node | null): 'erased' | 'locked' | 'none' => {
+      let node: Konva.Node | null = startNode;
+      let sawLocked = false;
+      while (node && node !== stage) {
+        const id = node.id();
+        if (id) {
+          const obj = activePage.objects.find((o) => o.id === id);
+          if (obj) {
+            const gState = getLayerGroupState(activePage, getObjectLayerGroup(obj));
+            if (!obj.visible || !gState.visible) {
+              node = node.getParent();
+              continue;
+            }
+            if (obj.locked || gState.locked) {
+              sawLocked = true;
+              if (notifyLocked) {
+                showToast(
+                  gState.locked
+                    ? 'This layer is locked — unlock it in Layers'
+                    : 'This item is locked — unlock it first'
+                );
+              }
+              return 'locked';
+            }
+            if (eraseObjectById(id, recordHistory)) {
+              return 'erased';
+            }
+          }
+        }
+        node = node.getParent();
+      }
+      return sawLocked ? 'locked' : 'none';
+    };
+
+    // 1. Direct event target (most reliable on tap / touchstart in Konva 10)
+    if (notifyLocked && e.target && e.target !== stage && e.target.name() !== 'draw-bg') {
+      const res = tryEraseNodeChain(e.target);
+      if (res === 'erased') return true;
+      if (res === 'locked') return false;
+    }
+
+    // 2. Stage hit-canvas intersection (handles swipe dragging across items)
+    if (stage) {
+      stage.setPointersPositions(e.evt);
+      const pos = stage.getPointerPosition();
+      if (pos) {
+        const res = tryEraseNodeChain(stage.getIntersection(pos));
+        if (res === 'erased') return true;
+        if (res === 'locked') return false;
+      }
+    }
+
+    // 3. Geometric top-to-bottom fallback in logical coordinates
+    const pt = getLogicalPointer();
+    if (!pt || !isInsideDrawArea(pt.x, pt.y)) return false;
+
+    const tol = Math.min(18, Math.max(4, 10 / Math.max(0.4, liveTransformRef.current.zoom)));
+    const distToSegment = (px: number, py: number, x1: number, y1: number, x2: number, y2: number) => {
+      const dx = x2 - x1;
+      const dy = y2 - y1;
+      const lenSq = dx * dx + dy * dy;
+      if (lenSq < 1e-6) return Math.hypot(px - x1, py - y1);
+      const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / lenSq));
+      return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+    };
+    const pointInPoly = (px: number, py: number, pts: number[]) => {
+      let inside = false;
+      for (let i = 0, j = pts.length - 2; i < pts.length; j = i, i += 2) {
+        const xi = pts[i];
+        const yi = pts[i + 1];
+        const xj = pts[j];
+        const yj = pts[j + 1];
+        const intersect =
+          yi > py !== yj > py && px < ((xj - xi) * (py - yi)) / (yj - yi + 1e-9) + xi;
+        if (intersect) inside = !inside;
+      }
+      return inside;
+    };
+
+    const orderedTopDown = [...getOrderedObjectsForPage(activePage)].reverse();
+    for (const obj of orderedTopDown) {
+      const gState = getLayerGroupState(activePage, getObjectLayerGroup(obj));
+      if (!obj.visible || !gState.visible) continue;
+
+      const sx = obj.scaleX || 1;
+      const sy = obj.scaleY || 1;
+      let hit = false;
+
+      if (obj.type === 'symbol' || obj.type === 'house') {
+        const half = (obj.size * Math.max(Math.abs(sx), Math.abs(sy))) / 2;
+        const r = Math.max(20, half + 6) + tol * 0.35;
+        if (Math.hypot(pt.x - obj.x, pt.y - obj.y) <= r) {
+          hit = true;
+        } else if (
+          obj.type === 'symbol' &&
+          obj.symbolKind !== 'transit_point' &&
+          obj.symbolKind !== 'aic_point' &&
+          (obj.label || '').trim().length > 0
+        ) {
+          const fs = obj.labelFontSize || 11;
+          const flipAbove = shouldFlipSymbolLabelAbove(obj, activePage.objects);
+          const ly = obj.y + (flipAbove ? -half - fs - 6 : half + 2);
+          const estW = Math.min(136, Math.max(36, (obj.label || '').trim().length * fs * 0.62));
+          if (
+            pt.x >= obj.x - estW / 2 - tol * 0.5 &&
+            pt.x <= obj.x + estW / 2 + tol * 0.5 &&
+            pt.y >= ly - tol * 0.4 &&
+            pt.y <= ly + fs + 6 + tol * 0.4
+          ) {
+            hit = true;
+          }
+        }
+      } else if (obj.type === 'text') {
+        const tw = Math.max(28, obj.width * Math.abs(sx));
+        const th = Math.max(18, obj.fontSize * 1.45 * Math.abs(sy));
+        if (
+          pt.x >= obj.x - tol * 0.4 &&
+          pt.x <= obj.x + tw + tol * 0.4 &&
+          pt.y >= obj.y - tol * 0.4 &&
+          pt.y <= obj.y + th + tol * 0.4
+        ) {
+          hit = true;
+        }
+      } else if (obj.type === 'line') {
+        const pts = obj.points;
+        const lineTol = Math.max(8, (obj.strokeWidth || 2) / 2 + tol * 0.5);
+        for (let i = 0; i < pts.length - 2; i += 2) {
+          const x1 = obj.x + pts[i] * sx;
+          const y1 = obj.y + pts[i + 1] * sy;
+          const x2 = obj.x + pts[i + 2] * sx;
+          const y2 = obj.y + pts[i + 3] * sy;
+          if (distToSegment(pt.x, pt.y, x1, y1, x2, y2) <= lineTol) {
+            hit = true;
+            break;
+          }
+        }
+      } else if (obj.type === 'shape') {
+        if ((obj.shapeKind === 'polygon' || obj.shapeKind === 'freehand') && obj.points?.length) {
+          const absPts: number[] = [];
+          for (let i = 0; i < obj.points.length; i += 2) {
+            absPts.push(obj.x + obj.points[i] * sx, obj.y + obj.points[i + 1] * sy);
+          }
+          const edgeTol = Math.max(7, (obj.strokeWidth || 2) / 2 + tol * 0.4);
+          for (let i = 0; i < absPts.length - 2; i += 2) {
+            if (distToSegment(pt.x, pt.y, absPts[i], absPts[i + 1], absPts[i + 2], absPts[i + 3]) <= edgeTol) {
+              hit = true;
+              break;
+            }
+          }
+          if (!hit && obj.closed && absPts.length >= 6) {
+            if (
+              distToSegment(pt.x, pt.y, absPts[absPts.length - 2], absPts[absPts.length - 1], absPts[0], absPts[1]) <= edgeTol ||
+              pointInPoly(pt.x, pt.y, absPts)
+            ) {
+              hit = true;
+            }
+          }
+        } else {
+          const w = Math.abs(obj.width * sx);
+          const h = Math.abs(obj.height * sy);
+          if (
+            pt.x >= obj.x - 4 &&
+            pt.x <= obj.x + w + 4 &&
+            pt.y >= obj.y - 4 &&
+            pt.y <= obj.y + h + 4
+          ) {
+            hit = true;
+          }
+        }
+      }
+
+      if (hit) {
+        if (obj.locked || gState.locked) {
+          if (notifyLocked) {
+            showToast(
+              gState.locked
+                ? 'This layer is locked — unlock it in Layers'
+                : 'This item is locked — unlock it first'
+            );
+          }
+          return false;
+        }
+        return eraseObjectById(obj.id, recordHistory);
+      }
+    }
+
+    return false;
+  };
+
   const handleStageMouseDown = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
     closeContextMenu();
 
@@ -888,20 +1089,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       if ('touches' in e.evt) e.evt.preventDefault();
       isErasingRef.current = true;
       eraseSwipeSnapshotRef.current = false;
-      const stage = stageRef.current;
-      if (stage) {
-        const pos = stage.getPointerPosition();
-        if (pos) {
-          let node: Konva.Node | null = stage.getIntersection(pos);
-          while (node && node !== stage) {
-            const id = node.id();
-            if (id && eraseObjectById(id, true)) {
-              eraseSwipeSnapshotRef.current = true;
-              break;
-            }
-            node = node.getParent();
-          }
-        }
+      if (eraseAtEvent(e, true, true)) {
+        eraseSwipeSnapshotRef.current = true;
       }
       return;
     }
@@ -910,8 +1099,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     const clickedEmpty =
       e.target === e.target.getStage() || e.target.name() === 'draw-bg';
 
-    // On touch screens, dragging empty canvas in SELECT mode smoothly pans/scrolls the map
-    if ('touches' in e.evt && toolMode === 'SELECT' && clickedEmpty) {
+    // On touch screens, dragging empty canvas in SELECT mode pans the map unless Group Select lasso is ON
+    if ('touches' in e.evt && toolMode === 'SELECT' && clickedEmpty && !groupSelectMode) {
       const t = e.evt.touches[0];
       setSelectedIds([]);
       setEditingTextId(null);
@@ -935,8 +1124,9 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     const sx = snapValue(pt.x);
     const sy = snapValue(pt.y);
 
-    // If clicking empty with mouse while in SELECT mode -> start drag selection box
+    // Start drag lasso selection box in SELECT mode (mouse always; touch when Group Select is ON)
     if (toolMode === 'SELECT' && clickedEmpty) {
+      if ('touches' in e.evt) e.evt.preventDefault();
       setSelectedIds([]);
       setEditingTextId(null);
       setSelectionBox({ visible: true, x1: pt.x, y1: pt.y, x2: pt.x, y2: pt.y });
@@ -1196,20 +1386,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     // Continuous drag-to-erase across unlocked vector items (single Undo step per swipe)
     if (toolMode === 'ERASE' && isErasingRef.current) {
       if ('touches' in e.evt) e.evt.preventDefault();
-      const stage = stageRef.current;
-      if (stage) {
-        const pos = stage.getPointerPosition();
-        if (pos) {
-          let node: Konva.Node | null = stage.getIntersection(pos);
-          while (node && node !== stage) {
-            const id = node.id();
-            if (id && eraseObjectById(id, !eraseSwipeSnapshotRef.current)) {
-              eraseSwipeSnapshotRef.current = true;
-              break;
-            }
-            node = node.getParent();
-          }
-        }
+      if (eraseAtEvent(e, !eraseSwipeSnapshotRef.current, false)) {
+        eraseSwipeSnapshotRef.current = true;
       }
       return;
     }
@@ -1218,6 +1396,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     if (!pt) return;
 
     if (selectionBox.visible) {
+      if ('touches' in e.evt) e.evt.preventDefault();
       setSelectionBox((prev) => ({ ...prev, x2: pt.x, y2: pt.y }));
       return;
     }
@@ -1407,18 +1586,74 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       const bw = Math.abs(selectionBox.x2 - selectionBox.x1);
       const bh = Math.abs(selectionBox.y2 - selectionBox.y1);
       if (bw > 6 && bh > 6) {
+        const bx2 = bx + bw;
+        const by2 = by + bh;
         const picked = activePage.objects
-          .filter(
-            (o) =>
-              o.visible &&
-              !o.locked &&
-              o.x >= bx &&
-              o.x <= bx + bw &&
-              o.y >= by &&
-              o.y <= by + bh
-          )
+          .filter((o) => {
+            if (!o.visible || o.locked) return false;
+            const gState = getLayerGroupState(activePage, getObjectLayerGroup(o));
+            if (gState.locked || !gState.visible) return false;
+            const sx = o.scaleX ?? 1;
+            const sy = o.scaleY ?? 1;
+            let minX = o.x;
+            let minY = o.y;
+            let maxX = o.x;
+            let maxY = o.y;
+            if (
+              o.type === 'line' ||
+              (o.type === 'shape' &&
+                (o.shapeKind === 'polygon' || o.shapeKind === 'freehand') &&
+                o.points)
+            ) {
+              const pts = o.points || [];
+              minX = Infinity;
+              minY = Infinity;
+              maxX = -Infinity;
+              maxY = -Infinity;
+              for (let i = 0; i < pts.length; i += 2) {
+                const px = o.x + pts[i] * sx;
+                const py = o.y + pts[i + 1] * sy;
+                if (px < minX) minX = px;
+                if (py < minY) minY = py;
+                if (px > maxX) maxX = px;
+                if (py > maxY) maxY = py;
+              }
+              if (!Number.isFinite(minX)) {
+                minX = o.x;
+                minY = o.y;
+                maxX = o.x;
+                maxY = o.y;
+              } else {
+                const pad = Math.max(4, (o.strokeWidth || 2) / 2);
+                minX -= pad;
+                minY -= pad;
+                maxX += pad;
+                maxY += pad;
+              }
+            } else if (o.type === 'shape') {
+              const w = Math.abs(o.width * sx);
+              const h = Math.abs(o.height * sy);
+              maxX = o.x + w;
+              maxY = o.y + h;
+            } else if (o.type === 'house' || o.type === 'symbol') {
+              const half = (o.size * Math.max(Math.abs(sx), Math.abs(sy))) / 2;
+              minX = o.x - half;
+              minY = o.y - half;
+              maxX = o.x + half;
+              maxY = o.y + half;
+            } else {
+              const tw = Math.max(30, o.width * Math.abs(sx));
+              const th = Math.max(18, o.fontSize * 1.4 * Math.abs(sy));
+              maxX = o.x + tw;
+              maxY = o.y + th;
+            }
+            return maxX >= bx && minX <= bx2 && maxY >= by && minY <= by2;
+          })
           .map((o) => o.id);
         setSelectedIds(picked);
+        if (picked.length > 0 && groupSelectMode) {
+          showToast(`Selected ${picked.length} item${picked.length === 1 ? '' : 's'}`);
+        }
       }
       setSelectionBox({ visible: false, x1: 0, y1: 0, x2: 0, y2: 0 });
       return;
@@ -1801,18 +2036,25 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const handleVertexDrag = useCallback(
     (id: string, vertexIndex: number, vx: number, vy: number, commit: boolean) => {
       const obj = activePage.objects.find((o) => o.id === id);
-      if (!obj || obj.type !== 'line') return;
+      if (!obj) return;
+      const isEditableLine = obj.type === 'line';
+      const isEditablePolygon =
+        obj.type === 'shape' && obj.shapeKind === 'polygon' && Array.isArray(obj.points);
+      if (!isEditableLine && !isEditablePolygon) return;
+      const pts = obj.points!;
       if (!dragMoveSnapshotDone.current) {
         pushHistorySnapshot(activePage.id);
         dragMoveSnapshotDone.current = true;
       }
+      const sx = obj.scaleX || 1;
+      const sy = obj.scaleY || 1;
       const absClamped = clampToDrawArea(
-        obj.x + snapValue(vx),
-        obj.y + snapValue(vy)
+        obj.x + snapValue(vx) * sx,
+        obj.y + snapValue(vy) * sy
       );
-      const nextPoints = [...obj.points];
-      nextPoints[vertexIndex * 2] = absClamped.x - obj.x;
-      nextPoints[vertexIndex * 2 + 1] = absClamped.y - obj.y;
+      const nextPoints = [...pts];
+      nextPoints[vertexIndex * 2] = (absClamped.x - obj.x) / sx;
+      nextPoints[vertexIndex * 2 + 1] = (absClamped.y - obj.y) / sy;
       updateObject(id, { points: nextPoints }, false);
       if (commit) dragMoveSnapshotDone.current = false;
     },
@@ -2303,9 +2545,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
               y={Math.min(selectionBox.y1, selectionBox.y2)}
               width={Math.abs(selectionBox.x2 - selectionBox.x1)}
               height={Math.abs(selectionBox.y2 - selectionBox.y1)}
-              fill="rgba(37, 99, 235, 0.12)"
+              fill="rgba(37, 99, 235, 0.14)"
               stroke="#2563eb"
-              strokeWidth={1}
+              strokeWidth={1.5}
+              dash={[5, 4]}
               listening={false}
             />
           )}

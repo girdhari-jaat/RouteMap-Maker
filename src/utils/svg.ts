@@ -266,11 +266,11 @@ function renderSymbolSvgBody(
     case 'start_house':
       return `
         <circle cx="16" cy="16" r="13.5" fill="#1129c6"/>
-        <text x="16" y="22.1" text-anchor="middle" fill="#ffffff" font-size="17.5" font-weight="700" font-family="DM Sans, sans-serif">S</text>`;
+        <text x="16" y="23.1" text-anchor="middle" fill="#ffffff" font-size="20.5" font-weight="700" font-family="DM Sans, sans-serif">S</text>`;
     case 'end_house':
       return `
         <circle cx="16" cy="16" r="13" fill="#ffffff" stroke="#dc1e1e" stroke-width="2.6"/>
-        <text x="16" y="21.8" text-anchor="middle" fill="#dc1e1e" font-size="16.5" font-weight="700" font-family="DM Sans, sans-serif">E</text>`;
+        <text x="16" y="22.9" text-anchor="middle" fill="#dc1e1e" font-size="20" font-weight="700" font-family="DM Sans, sans-serif">E</text>`;
     case 'tree':
       return `
         <rect x="14.2" y="19" width="3.6" height="9.5" fill="#8b5a2b"/>
@@ -515,8 +515,12 @@ function renderObjectSvg(
       numY = h.numberFontSize * 0.35;
       anchor = 'start';
     }
+    const isStartEnd = h.status === 'start' || h.status === 'end';
+    const badgeR = isStartEnd ? 9.5 : 6.5;
+    const badgeFont = isStartEnd ? 12 : 8;
+    const badgeTy = isStartEnd ? 4.2 : 3;
     const badge = c.badge
-      ? `<g transform="translate(${half - 3},${-half + 3})"><circle r="6.5" fill="${c.badge}"/><text y="3" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="8" font-weight="700" fill="#fff">${c.text}</text></g>`
+      ? `<g transform="translate(${half - 3},${-half + 3})"><circle r="${badgeR}" fill="${c.badge}"/><text y="${badgeTy}" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="${badgeFont}" font-weight="700" fill="#fff">${c.text}</text></g>`
       : '';
     return `<g id="${escXml(obj.id)}" transform="${tf}"${op}>
       <g transform="scale(${sc}) translate(-16,-16)">${renderSymbolSvgBody('house_hold', c.stroke, c.fill)}</g>
@@ -1679,13 +1683,28 @@ export function importSvgToPage(
   if (meta && meta.textContent) {
     try {
       const parsed = JSON.parse(meta.textContent) as MapPage;
+      const validTypes = new Set(['text', 'house', 'symbol', 'line', 'shape']);
       if (parsed && Array.isArray(parsed.objects) && parsed.fields && parsed.houseSettings) {
+        const safeObjects = parsed.objects.filter((item) => {
+          if (!item || typeof item !== 'object') return false;
+          const o = item as unknown as Record<string, unknown>;
+          return (
+            typeof o.id === 'string' &&
+            typeof o.type === 'string' &&
+            validTypes.has(o.type) &&
+            typeof o.x === 'number' &&
+            Number.isFinite(o.x) &&
+            typeof o.y === 'number' &&
+            Number.isFinite(o.y)
+          );
+        });
         return {
           page: {
             ...parsed,
             id: generateId('page'),
-            name: parsed.name || fallbackName,
+            name: typeof parsed.name === 'string' && parsed.name.trim() ? parsed.name : fallbackName,
             layerOrder: parsed.layerOrder || [...DEFAULT_LAYER_ORDER],
+            objects: safeObjects,
           },
           exact: true,
         };
@@ -1768,6 +1787,15 @@ export function importSvgToPage(
     'radialgradient',
     'symbol',
     'script',
+    'foreignobject',
+    'iframe',
+    'object',
+    'embed',
+    'audio',
+    'video',
+    'image',
+    'animate',
+    'set',
   ]);
 
   const toCanvasPt = (m: AffineMatrix, x: number, y: number) => {

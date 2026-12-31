@@ -120,7 +120,7 @@ jobs:
               text = text.replace("buildTypes {", signing_block + "\n    buildTypes {", 1)
           if "signingConfig signingConfigs.release" not in text:
               text = re.sub(
-                  r"(buildTypes\s*\{\s*release\s*\{)",
+                  r"(buildTypes\s*\{[\s\S]*?\brelease\s*\{)",
                   r"\1\n            signingConfig signingConfigs.release",
                   text,
                   count=1,

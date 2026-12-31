@@ -4,7 +4,7 @@
  * from public/icon.svg and public/icon-maskable.svg.
  *
  * Usage:
- *   npm install --no-save sharp
+ *   npm install --no-save --legacy-peer-deps sharp
  *   node scripts/generate-icons.mjs
  *
  * Automatically runs in GitHub Actions (.github/workflows/build-android.yml)

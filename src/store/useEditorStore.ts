@@ -40,7 +40,6 @@ import {
   ToolMode,
   TraceImage,
 } from '../types/map';
-import { createDemoPage1 } from '../utils/demoMap';
 import { generateId } from '../utils/id';
 import { snapPointToNearestStreet } from '../utils/mapTools';
 import {
@@ -52,6 +51,19 @@ import {
 import { loadProjectFromDb, saveProjectToDb } from '../utils/storage';
 
 const MAX_HISTORY = 60;
+const START_END_HOUSE_SIZE = 46;
+const DEFAULT_HOUSE_SIZE = 40;
+
+function getHouseSizeForStatus(
+  status: HouseStatus,
+  currentSize: number,
+  defaultSize = DEFAULT_HOUSE_SIZE
+): number {
+  if (status === 'start' || status === 'end') {
+    return currentSize <= defaultSize ? START_END_HOUSE_SIZE : currentSize;
+  }
+  return currentSize === START_END_HOUSE_SIZE ? defaultSize : currentSize;
+}
 
 function createBlankPage(
   dayIndex = 1,
@@ -125,9 +137,6 @@ function getObjectBounds(obj: MapObject): {
     }
     const w = Math.abs(obj.width * obj.scaleX);
     const h = Math.abs(obj.height * obj.scaleY);
-    if (obj.shapeKind === 'circle' || obj.shapeKind === 'ellipse') {
-      return { minX: obj.x - w / 2, minY: obj.y - h / 2, maxX: obj.x + w / 2, maxY: obj.y + h / 2 };
-    }
     return { minX: obj.x, minY: obj.y, maxX: obj.x + w, maxY: obj.y + h };
   }
   if (obj.type === 'house' || obj.type === 'symbol') {
@@ -273,17 +282,7 @@ function createBlankProject(): RouteMapProject {
 }
 
 function createInitialProject(): RouteMapProject {
-  const page1 = createDemoPage1();
-  const page2 = createBlankPage(2, 'Page-2', 'portrait');
-  const page3 = createBlankPage(3, 'Page-3');
-  return {
-    id: generateId('proj'),
-    version: 1,
-    title: 'Polio Route Map',
-    updatedAt: Date.now(),
-    pages: [page1, page2, page3],
-    activePageId: page1.id,
-  };
+  return createBlankProject();
 }
 
 function cloneObjects(objs: MapObject[]): MapObject[] {
@@ -360,13 +359,21 @@ function finalizeLastHouseOnTabLeave(page: MapPage): MapPage {
     if (obj.id === lastHouse.id) {
       if (obj.status === 'normal') {
         changed = true;
-        return { ...obj, status: 'end' as const };
+        return {
+          ...obj,
+          status: 'end' as const,
+          size: getHouseSizeForStatus('end', obj.size, page.houseSettings.size),
+        };
       }
       return obj;
     }
     if (obj.status === 'end') {
       changed = true;
-      return { ...obj, status: 'normal' as const };
+      return {
+        ...obj,
+        status: 'normal' as const,
+        size: getHouseSizeForStatus('normal', obj.size, page.houseSettings.size),
+      };
     }
     return obj;
   });
@@ -654,7 +661,6 @@ export const useEditorStore = create<EditorState>((set, get) => ({
           : {}),
         toolMode: mode,
         editingTextId: null,
-        resizeHandlesEnabled: mode === 'SELECT' ? s.resizeHandlesEnabled : false,
         groupSelectMode: mode === 'SELECT' ? s.groupSelectMode : false,
         contextMenu: { visible: false, screenX: 0, screenY: 0, targetId: null },
       };
@@ -786,11 +792,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     scheduleSave(get);
   },
 
-  setSelectedIds: (ids) =>
-    set((s) => ({
-      selectedIds: ids,
-      resizeHandlesEnabled: ids.length === 0 ? false : s.resizeHandlesEnabled,
-    })),
+  setSelectedIds: (ids) => set({ selectedIds: ids }),
   setEditingTextId: (id) => set({ editingTextId: id }),
   setEditingTemplateField: (edit) => set({ editingTemplateField: edit }),
   setEditingLegendSlot: (slotIndex) => set({ editingLegendSlot: slotIndex }),
@@ -811,10 +813,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   toggleGroupSelectMode: () =>
     set((s) => {
       const next = !s.groupSelectMode;
-      get().showToast(next ? 'Group Select ON · Tap items to pick multiple' : 'Group Select OFF');
+      get().showToast(next ? 'Group Select ON · Drag box or tap items' : 'Group Select OFF');
       return {
         groupSelectMode: next,
         toolMode: next ? 'SELECT' : s.toolMode,
+        editingTextId: null,
       };
     }),
   toggleShowSettlementCountsOnMap: () =>
@@ -825,9 +828,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       editingLegendSlot: s.templateUnlocked ? null : s.editingLegendSlot,
     })),
   toggleResizeHandles: () =>
-    set((s) => ({
-      resizeHandlesEnabled: !s.resizeHandlesEnabled,
-    })),
+    set((s) => {
+      const next = !s.resizeHandlesEnabled;
+      get().showToast(next ? 'Resize Handles ON' : 'Resize Handles OFF');
+      return { resizeHandlesEnabled: next };
+    }),
   setResizeHandlesEnabled: (enabled) => set({ resizeHandlesEnabled: enabled }),
   setActiveSidebarTab: (tab) => set({ activeSidebarTab: tab }),
 
@@ -1246,6 +1251,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       : { x, y, snapped: false };
     state.pushHistorySnapshot(page.id);
     const num = computeNextHouseNumber(page);
+    const status: HouseStatus = num === 1 ? 'start' : 'normal';
     const house: HouseObject = {
       id: generateId('house'),
       type: 'house',
@@ -1258,8 +1264,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       visible: true,
       locked: false,
       houseNumber: num,
-      status: num === 1 ? 'start' : 'normal',
-      size: page.houseSettings.size,
+      status,
+      size: getHouseSizeForStatus(status, page.houseSettings.size, page.houseSettings.size),
       numberFontSize: page.houseSettings.numberFontSize,
       numberPosition: 'inside',
       strokeColor: '#b87344',
@@ -1272,7 +1278,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
           if (p.id !== s.project.activePageId) return p;
           const cleanedObjects = p.objects.map((o) =>
             o.type === 'house' && o.status === 'end'
-              ? { ...o, status: 'normal' as const }
+              ? {
+                  ...o,
+                  status: 'normal' as const,
+                  size: getHouseSizeForStatus('normal', o.size, p.houseSettings.size),
+                }
               : o
           );
           const nextPage: MapPage = {
@@ -1313,6 +1323,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       const num = candidate;
       used.add(num);
       candidate += 1;
+      const status: HouseStatus = num === 1 ? 'start' : 'normal';
       return {
         id: generateId('house'),
         type: 'house',
@@ -1325,8 +1336,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
         visible: true,
         locked: false,
         houseNumber: num,
-        status: num === 1 ? 'start' : 'normal',
-        size: page.houseSettings.size,
+        status,
+        size: getHouseSizeForStatus(status, page.houseSettings.size, page.houseSettings.size),
         numberFontSize: page.houseSettings.numberFontSize,
         numberPosition: 'inside',
         strokeColor: '#b87344',
@@ -1344,7 +1355,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
           if (p.id !== s.project.activePageId) return p;
           const cleanedObjects = p.objects.map((o) =>
             o.type === 'house' && o.status === 'end'
-              ? { ...o, status: 'normal' as const }
+              ? {
+                  ...o,
+                  status: 'normal' as const,
+                  size: getHouseSizeForStatus('normal', o.size, p.houseSettings.size),
+                }
               : o
           );
           const nextPage: MapPage = {
@@ -1459,7 +1474,15 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   setHouseStatus: (id, status) => {
-    get().updateObject(id, { status }, true);
+    const state = get();
+    const page = getActivePage(state.project);
+    const target = page.objects.find((o) => o.id === id);
+    if (!target || target.type !== 'house') {
+      state.updateObject(id, { status }, true);
+      return;
+    }
+    const nextSize = getHouseSizeForStatus(status, target.size, page.houseSettings.size);
+    state.updateObject(id, { status, size: nextSize }, true);
   },
 
   renumberAllHouses: () => {
@@ -1489,7 +1512,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
                 const newNum = numberMap.get(o.id)!;
                 const nextStatus =
                   newNum === 1 && o.status === 'normal' ? 'start' : o.status;
-                return { ...o, houseNumber: newNum, status: nextStatus };
+                return {
+                  ...o,
+                  houseNumber: newNum,
+                  status: nextStatus,
+                  size: getHouseSizeForStatus(nextStatus, o.size, p.houseSettings.size),
+                };
               }
               return o;
             }),
@@ -1545,7 +1573,12 @@ export const useEditorStore = create<EditorState>((set, get) => ({
                   : o.status === 'end'
                     ? 'start'
                     : o.status;
-              return { ...o, houseNumber: nextNum, status: nextStatus };
+              return {
+                ...o,
+                houseNumber: nextNum,
+                status: nextStatus,
+                size: getHouseSizeForStatus(nextStatus, o.size, p.houseSettings.size),
+              };
             }
             return o;
           });

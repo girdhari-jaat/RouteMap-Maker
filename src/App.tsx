@@ -43,6 +43,12 @@ export default function App() {
     void hydrate();
   }, [hydrate]);
 
+  useEffect(() => {
+    const clearPrint = () => setPrintImageUrl(null);
+    window.addEventListener('afterprint', clearPrint);
+    return () => window.removeEventListener('afterprint', clearPrint);
+  }, []);
+
   const activePage =
     project.pages.find((p) => p.id === project.activePageId) || project.pages[0];
   const activeLayout = getPageLayout(activePage.orientation);
@@ -84,10 +90,17 @@ export default function App() {
 
   const executeExportSvg = async () => {
     if (isExporting) return;
-    const markup = exportPageToSvg(activePage, showSettlementCountsOnMap);
-    const label = activePage.fields.villageName || activePage.name || 'routemap';
-    const res = await downloadSvg(markup, label);
-    showToast(res.message);
+    setIsExporting(true);
+    try {
+      const markup = exportPageToSvg(activePage, showSettlementCountsOnMap);
+      const label = activePage.fields.villageName || activePage.name || 'routemap';
+      const res = await downloadSvg(markup, label);
+      showToast(res.message);
+    } catch {
+      showToast('Could not export SVG');
+    } finally {
+      setIsExporting(false);
+    }
   };
 
   const executePrint = async () => {

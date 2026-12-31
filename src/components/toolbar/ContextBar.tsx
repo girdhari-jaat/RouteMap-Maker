@@ -7,7 +7,6 @@ import {
   Edit3,
   Eraser,
   Lock,
-  Scaling,
   Trash2,
   Unlock,
 } from 'lucide-react';
@@ -52,16 +51,8 @@ export const ContextBar: React.FC = () => {
   const deleteSelected = useEditorStore((s) => s.deleteSelected);
   const editingTextId = useEditorStore((s) => s.editingTextId);
   const editingTemplateField = useEditorStore((s) => s.editingTemplateField);
-  const resizeHandlesEnabled = useEditorStore((s) => s.resizeHandlesEnabled);
-  const toggleResizeHandles = useEditorStore((s) => s.toggleResizeHandles);
   const groupSelectMode = useEditorStore((s) => s.groupSelectMode);
   const toggleGroupSelectMode = useEditorStore((s) => s.toggleGroupSelectMode);
-  const zoom = useEditorStore((s) => s.zoom);
-  const panX = useEditorStore((s) => s.panX);
-  const panY = useEditorStore((s) => s.panY);
-  const setZoom = useEditorStore((s) => s.setZoom);
-  const setPan = useEditorStore((s) => s.setPan);
-  const showToast = useEditorStore((s) => s.showToast);
 
   if (
     (editingTextId !== null || editingTemplateField !== null) &&
@@ -217,7 +208,7 @@ export const ContextBar: React.FC = () => {
               Group Select
             </span>
             <span className="text-[11px] text-blue-600/90">
-              Tap multiple items to select &amp; drag together
+              Drag a box on canvas or tap multiple items to select together
             </span>
           </div>
           <button
@@ -244,55 +235,8 @@ export const ContextBar: React.FC = () => {
   const btnCls =
     'flex items-center justify-center w-7 h-7 mobile-portrait:w-6 mobile-portrait:h-6 rounded hover:bg-slate-100 text-slate-700 cursor-pointer shrink-0';
 
-  const showResizeBtn = !(singleObj && singleObj.type === 'line');
-  const resizeActiveVisible = resizeHandlesEnabled && zoom >= 0.8;
-
-  const handleToggleResize = () => {
-    if (!resizeHandlesEnabled && zoom < 0.8) {
-      const nextZoom = 0.95;
-      // Zoom smoothly around the selected object (or current viewport center)
-      const el = document.querySelector('.canvas-touch-lock') as HTMLElement | null;
-      const vw = el?.clientWidth || window.innerWidth;
-      const vh = el?.clientHeight || window.innerHeight;
-      const focusX = singleObj ? singleObj.x : (vw / 2 - panX) / zoom;
-      const focusY = singleObj ? singleObj.y : (vh / 2 - panY) / zoom;
-      setZoom(nextZoom);
-      setPan(vw / 2 - focusX * nextZoom, vh / 2 - focusY * nextZoom);
-      toggleResizeHandles();
-      showToast('Resize ON · Zoomed in for easy grip');
-      return;
-    }
-    toggleResizeHandles();
-    if (!resizeHandlesEnabled) {
-      showToast('Resize ON');
-    }
-  };
-
   const actionsEl = (
     <div className="flex items-center gap-0.5 shrink-0 mobile-portrait:ml-auto">
-      {showResizeBtn && (
-        <button
-          type="button"
-          onClick={handleToggleResize}
-          className={`flex items-center gap-1 px-1.5 h-7 mobile-portrait:h-6 rounded border text-[11px] font-semibold cursor-pointer shrink-0 transition-colors mr-0.5 ${
-            resizeActiveVisible
-              ? 'bg-blue-600 border-blue-600 text-white'
-              : resizeHandlesEnabled
-                ? 'bg-amber-50 border-amber-400 text-amber-700'
-                : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
-          }`}
-          title={
-            resizeActiveVisible
-              ? 'Resize handles ON (tap to lock to Move-only)'
-              : resizeHandlesEnabled
-                ? 'Zoom in (≥80%) to show resize handles'
-                : 'Move-only mode (tap to enable Resize/Rotate)'
-          }
-        >
-          <Scaling className="w-3.5 h-3.5 shrink-0" />
-          <span className="hidden sm:inline">Resize</span>
-        </button>
-      )}
       <button onClick={() => bringForward()} className={btnCls} title="Bring Forward">
         <ArrowUp className="w-3.5 h-3.5" />
       </button>

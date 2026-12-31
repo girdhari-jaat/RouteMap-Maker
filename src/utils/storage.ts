@@ -17,9 +17,30 @@ function getDb(): Promise<IDBPDatabase> {
           db.createObjectStore(STORE_NAME);
         }
       },
+    }).catch((err) => {
+      dbPromise = null;
+      throw err;
     });
   }
   return dbPromise;
+}
+
+const VALID_OBJECT_TYPES = new Set(['text', 'house', 'symbol', 'line', 'shape']);
+
+function isValidMapObject(item: unknown): boolean {
+  if (!item || typeof item !== 'object') return false;
+  const o = item as Record<string, unknown>;
+  if (typeof o.id !== 'string' || !o.id) return false;
+  if (typeof o.type !== 'string' || !VALID_OBJECT_TYPES.has(o.type)) return false;
+  if (typeof o.x !== 'number' || !Number.isFinite(o.x)) return false;
+  if (typeof o.y !== 'number' || !Number.isFinite(o.y)) return false;
+  if (o.type === 'line') {
+    if (!Array.isArray(o.points) || o.points.length < 2) return false;
+  }
+  if (o.type === 'house') {
+    if (typeof o.houseNumber !== 'number' || !Number.isFinite(o.houseNumber)) return false;
+  }
+  return true;
 }
 
 export async function saveProjectToDb(project: RouteMapProject): Promise<void> {
@@ -36,7 +57,18 @@ export async function loadProjectFromDb(): Promise<RouteMapProject | null> {
     const db = await getDb();
     const data = await db.get(STORE_NAME, ACTIVE_KEY);
     if (data && validateProject(data)) {
-      return data;
+      const sanitizedPages = data.pages.map((p) => ({
+        ...p,
+        objects: p.objects.filter(isValidMapObject),
+      }));
+      const activePageId = sanitizedPages.some((p) => p.id === data.activePageId)
+        ? data.activePageId
+        : sanitizedPages[0].id;
+      return {
+        ...data,
+        pages: sanitizedPages,
+        activePageId,
+      };
     }
     return null;
   } catch (err) {
@@ -60,6 +92,7 @@ export function validateProject(data: unknown): data is RouteMapProject {
     if (!page.fields || typeof page.fields !== 'object') return false;
     if (!page.houseSettings || typeof page.houseSettings !== 'object') return false;
     if (!Array.isArray(page.objects)) return false;
+    if (page.objects.some((o) => !isValidMapObject(o))) return false;
   }
   return true;
 }
