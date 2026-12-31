@@ -50,7 +50,7 @@ jobs:
 
       - name: Generate PWA & Android app icons from vector SVG
         run: |
-          npm install --no-save sharp --loglevel=warn
+          npm install --no-save --legacy-peer-deps --no-audit --no-fund sharp --loglevel=warn
           node scripts/generate-icons.mjs
 
       - name: Build web app (Vite)

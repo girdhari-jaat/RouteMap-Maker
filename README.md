@@ -63,7 +63,7 @@ The app icon is defined as pure vector SVG in:
 To regenerate all PWA PNGs (`192`, `512`, `maskable-512`, `apple-touch-icon`) and Capacitor Android resources (`resources/`):
 
 ```bash
-npm install --no-save sharp
+npm install --no-save --legacy-peer-deps sharp
 npm run icons
 npx @capacitor/assets generate --android
 ```

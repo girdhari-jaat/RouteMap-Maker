@@ -28,7 +28,7 @@ async function loadSharp() {
     return mod.default;
   } catch {
     console.error(
-      'Missing "sharp". Run:\n  npm install --no-save sharp && node scripts/generate-icons.mjs'
+      'Missing "sharp". Run:\n  npm install --no-save --legacy-peer-deps sharp && node scripts/generate-icons.mjs'
     );
     process.exit(1);
   }
