@@ -3,6 +3,8 @@ import {
   LineKind,
   LineStyle,
   MapDirection,
+  MapPage,
+  PageOrientation,
   SymbolKind,
   TemplateFields,
   TemplateOffsets,
@@ -51,6 +53,75 @@ export const DEFAULT_TEMPLATE_OFFSETS: TemplateOffsets = {
 export const INFO_PANEL_SIZE = { width: 172, height: 190 };
 export const LEGEND_PANEL_SIZE = { width: 172, height: 444 };
 export const HEADER_PANEL_SIZE = { width: 980, height: 44 };
+
+export interface PageLayout {
+  orientation: PageOrientation;
+  isPortrait: boolean;
+  width: number;
+  height: number;
+  mmWidth: number;
+  mmHeight: number;
+  drawArea: { x: number; y: number; width: number; height: number };
+  defaultOffsets: TemplateOffsets;
+  infoSize: { width: number; height: number };
+  compassSize: number;
+  legendSize: { width: number; height: number };
+  headerSize: { width: number; height: number };
+  label: string;
+}
+
+export const LANDSCAPE_LAYOUT: PageLayout = {
+  orientation: 'landscape',
+  isPortrait: false,
+  width: PAGE_WIDTH,
+  height: PAGE_HEIGHT,
+  mmWidth: 297,
+  mmHeight: 210,
+  drawArea: DRAW_AREA,
+  defaultOffsets: DEFAULT_TEMPLATE_OFFSETS,
+  infoSize: INFO_PANEL_SIZE,
+  compassSize: 112,
+  legendSize: LEGEND_PANEL_SIZE,
+  headerSize: HEADER_PANEL_SIZE,
+  label: 'A4 Landscape',
+};
+
+// A4 Portrait 210 x 297 mm at 4 logical px / mm — Bottom-strip template layout
+export const PORTRAIT_LAYOUT: PageLayout = {
+  orientation: 'portrait',
+  isPortrait: true,
+  width: 840,
+  height: 1188,
+  mmWidth: 210,
+  mmHeight: 297,
+  drawArea: {
+    x: 14,
+    y: 62,
+    width: 812,
+    height: 874,
+  },
+  defaultOffsets: {
+    header: { x: 14, y: 14 },
+    infoPanel: { x: 14, y: 942 },
+    compass: { x: 278, y: 1058 },
+    legend: { x: 336, y: 942 },
+  },
+  infoSize: { width: 206, height: 232 },
+  compassSize: 94,
+  legendSize: { width: 490, height: 232 },
+  headerSize: { width: 812, height: 44 },
+  label: 'A4 Portrait',
+};
+
+export function getPageOrientation(
+  page?: Pick<MapPage, 'orientation'> | null
+): PageOrientation {
+  return page?.orientation === 'portrait' ? 'portrait' : 'landscape';
+}
+
+export function getPageLayout(orientation?: PageOrientation): PageLayout {
+  return orientation === 'portrait' ? PORTRAIT_LAYOUT : LANDSCAPE_LAYOUT;
+}
 
 export const DIRECTION_OPTIONS: Array<{
   value: MapDirection;
@@ -273,7 +344,7 @@ export const SYMBOL_LIBRARY: SymbolMeta[] = [
   { kind: 'mosque', label: 'Mosque', defaultSize: 26 },
   { kind: 'dargah', label: 'Dargah/Mazar', defaultSize: 26 },
   { kind: 'temple', label: 'Temple', defaultSize: 36 },
-  { kind: 'school', label: 'School', defaultSize: 50 },
+  { kind: 'school', label: 'School', defaultSize: 50, supportsLabel: true },
   { kind: 'madarsa', label: 'Madarsa', defaultSize: 34, supportsLabel: true },
   { kind: 'health_house', label: 'Health House', defaultSize: 36 },
   { kind: 'health_facility', label: 'TSC', defaultSize: 50, supportsLabel: true },
@@ -312,7 +383,7 @@ export const LEGEND_ITEMS: LegendItem[] = [
   { id: 'cvs', label: 'C.Vaccine: Site', kind: 'symbol', symbolKind: 'cvs' },
   { id: 'shop', label: 'Shop', kind: 'symbol', symbolKind: 'shop' },
   { id: 'mosque', label: 'Mosque', kind: 'symbol', symbolKind: 'mosque' },
-  { id: 'dargah', label: 'Dargah/Mazar', kind: 'symbol', symbolKind: 'dargah' },
+  { id: 'madarsa', label: 'Madarsa', kind: 'symbol', symbolKind: 'madarsa' },
   { id: 'temple', label: 'Temple', kind: 'symbol', symbolKind: 'temple' },
   { id: 'school', label: 'School', kind: 'symbol', symbolKind: 'school' },
   { id: 'health_house', label: 'Health House', kind: 'symbol', symbolKind: 'health_house' },

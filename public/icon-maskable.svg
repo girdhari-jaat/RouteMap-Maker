@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="mBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f0fdf4"/>
+      <stop offset="100%" stop-color="#dcfce7"/>
+    </linearGradient>
+    <linearGradient id="mHillLeft" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#10b981"/>
+    </linearGradient>
+    <linearGradient id="mHillBottom" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#4ade80"/>
+      <stop offset="100%" stop-color="#16a34a"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Full-bleed edge-to-edge background for Android adaptive/maskable launchers -->
+  <rect width="512" height="512" fill="url(#mBg)"/>
+  <path d="M 0 0 L 220 0 Q 195 100 100 140 Q 45 165 0 245 Z" fill="url(#mHillLeft)"/>
+  <path d="M 285 0 L 512 0 L 512 245 Q 430 220 375 180 Q 305 125 285 0 Z" fill="#86efac" opacity="0.85"/>
+  <path d="M 0 320 Q 90 350 135 425 Q 165 478 215 512 L 0 512 Z" fill="#86efac"/>
+  <path d="M 165 512 Q 250 435 355 418 Q 445 402 512 305 L 512 512 Z" fill="url(#mHillBottom)"/>
+
+  <!-- Main road scaled inside safe zone -->
+  <g transform="translate(256,256) scale(0.76) translate(-256,-256)">
+    <!-- Curved white-bordered road -->
+    <path d="M 32 350 C 155 322, 212 232, 246 146 C 268 88, 274 36, 278 -12"
+          fill="none" stroke="#ffffff" stroke-width="52" stroke-linecap="round"/>
+    <path d="M 32 350 C 155 322, 212 232, 246 146 C 268 88, 274 36, 278 -12"
+          fill="none" stroke="#93c5fd" stroke-width="38" stroke-linecap="round"/>
+    <path d="M 32 350 C 155 322, 212 232, 246 146 C 268 88, 274 36, 278 -12"
+          fill="none" stroke="#ffffff" stroke-width="5" stroke-dasharray="14 13" stroke-linecap="round"/>
+
+    <!-- Stream -->
+    <path d="M 272 152 Q 350 192 490 186" fill="none" stroke="#93c5fd" stroke-width="16" stroke-linecap="round" opacity="0.88"/>
+
+    <!-- Trees -->
+    <line x1="208" y1="88" x2="208" y2="114" stroke="#064e3b" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="208" cy="74" r="20" fill="#22c55e"/>
+    <line x1="78" y1="258" x2="78" y2="294" stroke="#064e3b" stroke-width="5.5" stroke-linecap="round"/>
+    <circle cx="78" cy="242" r="23" fill="#16a34a"/>
+    <line x1="428" y1="118" x2="428" y2="152" stroke="#064e3b" stroke-width="4.5" stroke-linecap="round"/>
+    <circle cx="428" cy="108" r="16" fill="#16a34a"/>
+
+    <!-- School -->
+    <g transform="translate(348, 96)">
+      <line x1="0" y1="-28" x2="0" y2="-52" stroke="#064e3b" stroke-width="3.5" stroke-linecap="round"/>
+      <path d="M 1 -51 L 19 -47 L 19 -36 L 1 -39 Z" fill="#0284c7" stroke="#0369a1" stroke-width="1.5" stroke-linejoin="round"/>
+      <rect x="-42" y="-6" width="84" height="32" rx="2" fill="#f8fafc" stroke="#065f46" stroke-width="3.5"/>
+      <polygon points="-46,-6 -20,-20 46,-6" fill="#ea580c" stroke="#065f46" stroke-width="3.2" stroke-linejoin="round"/>
+      <polygon points="-20,-6 0,-28 20,-6" fill="#ffffff" stroke="#065f46" stroke-width="3.2" stroke-linejoin="round"/>
+      <polyline points="-22,-5 0,-29 22,-5" fill="none" stroke="#ea580c" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <rect x="-14" y="-6" width="28" height="32" fill="#ffffff" stroke="#065f46" stroke-width="2.5"/>
+      <rect x="-7" y="8" width="14" height="18" rx="1.5" fill="#065f46"/>
+      <rect x="-34" y="4" width="12" height="11" rx="1.5" fill="#bae6fd"/>
+      <rect x="22" y="4" width="12" height="11" rx="1.5" fill="#bae6fd"/>
+    </g>
+
+    <!-- Dashed arrows -->
+    <g fill="none" stroke="#0284c7" stroke-width="7" stroke-linecap="round" stroke-dasharray="11 10">
+      <path d="M 118 118 Q 186 108 242 156"/>
+      <path d="M 148 214 Q 178 262 246 232"/>
+      <path d="M 308 266 Q 354 308 266 362"/>
+    </g>
+    <polygon points="256,166 232,163 246,143" fill="#0284c7"/>
+    <polygon points="258,226 234,223 245,244" fill="#0284c7"/>
+    <polygon points="254,368 274,348 279,371" fill="#0284c7"/>
+
+    <!-- Houses 1, 2, 3 -->
+    <g transform="translate(152, 168) rotate(-8)">
+      <rect x="-25" y="-6" width="50" height="36" rx="4" fill="#ffffff" stroke="#0369a1" stroke-width="5.5"/>
+      <polygon points="-34,-4 0,-30 34,-4" fill="#38bdf8" stroke="#0369a1" stroke-width="5" stroke-linejoin="round"/>
+      <rect x="-13" y="8" width="12" height="22" rx="1.5" fill="#064e3b"/>
+      <rect x="4" y="8" width="13" height="12" rx="1.5" fill="#bae6fd"/>
+      <circle cx="28" cy="14" r="19" fill="#16a34a" stroke="#ffffff" stroke-width="3.5"/>
+      <text x="28" y="21" text-anchor="middle" font-family="DM Sans, Arial, sans-serif" font-size="22" font-weight="800" fill="#ffffff">1</text>
+    </g>
+    <g transform="translate(302, 224) rotate(-6)">
+      <rect x="-25" y="-6" width="50" height="36" rx="4" fill="#ffffff" stroke="#065f46" stroke-width="5.5"/>
+      <polygon points="-34,-4 0,-30 34,-4" fill="#22c55e" stroke="#065f46" stroke-width="5" stroke-linejoin="round"/>
+      <rect x="-13" y="8" width="12" height="22" rx="1.5" fill="#064e3b"/>
+      <rect x="4" y="8" width="13" height="12" rx="1.5" fill="#bbf7d0"/>
+      <circle cx="-18" cy="30" r="19" fill="#16a34a" stroke="#ffffff" stroke-width="3.5"/>
+      <text x="-18" y="37" text-anchor="middle" font-family="DM Sans, Arial, sans-serif" font-size="22" font-weight="800" fill="#ffffff">2</text>
+    </g>
+    <g transform="translate(222, 356) rotate(-7)">
+      <rect x="-25" y="-6" width="50" height="36" rx="4" fill="#ffffff" stroke="#065f46" stroke-width="5"/>
+      <polygon points="-34,-4 0,-30 34,-4" fill="#ef4444" stroke="#991b1b" stroke-width="4.5" stroke-linejoin="round"/>
+      <rect x="-13" y="8" width="12" height="22" rx="1.5" fill="#064e3b"/>
+      <rect x="4" y="8" width="13" height="12" rx="1.5" fill="#bae6fd"/>
+      <circle cx="24" cy="-16" r="19" fill="#16a34a" stroke="#ffffff" stroke-width="3.5"/>
+      <text x="24" y="-9" text-anchor="middle" font-family="DM Sans, Arial, sans-serif" font-size="22" font-weight="800" fill="#ffffff">3</text>
+    </g>
+  </g>
+</svg>

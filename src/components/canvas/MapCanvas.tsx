@@ -23,12 +23,10 @@ import {
 import { Check, Minus, Plus, X } from 'lucide-react';
 import {
   DIRECTION_OPTIONS,
-  DRAW_AREA,
   GRID_SIZE,
-  PAGE_HEIGHT,
-  PAGE_WIDTH,
   SYMBOL_LIBRARY,
   getDashArray,
+  getPageLayout,
 } from '../../constants/template';
 import {
   LineObject,
@@ -36,6 +34,7 @@ import {
   MapPage,
   SelectionBox,
   ShapeObject,
+  SymbolKind,
   SymbolObject,
   TemplateFields,
   TextObject,
@@ -58,6 +57,12 @@ import {
   useEditorStore,
 } from '../../store/useEditorStore';
 import { generateId } from '../../utils/id';
+import {
+  computeSettlementCounts,
+  findNonOverlappingTextPosition,
+  shouldFlipSymbolLabelAbove,
+  snapPointToNearestStreet,
+} from '../../utils/mapTools';
 import {
   applyCapitalizeWithCursor,
   capitalizeTextWords,
@@ -87,18 +92,26 @@ interface AreaFillRect {
 }
 
 const AREA_FILL_PRESETS = [10, 15, 20, 25];
+const PROMPT_LABEL_SYMBOLS = new Set<SymbolKind>([
+  'transit_point',
+  'aic_point',
+  'school',
+  'health_facility',
+  'settlement',
+]);
 
 function computeAreaFillHousePoints(
   box: AreaFillRect,
   count: number,
-  houseSize: number
+  houseSize: number,
+  drawArea: { x: number; y: number; width: number; height: number }
 ): Array<{ x: number; y: number }> {
   if (count <= 0 || box.width <= 0 || box.height <= 0) return [];
   const pad = houseSize / 2;
-  const drawMinX = DRAW_AREA.x + pad;
-  const drawMaxX = DRAW_AREA.x + DRAW_AREA.width - pad;
-  const drawMinY = DRAW_AREA.y + pad;
-  const drawMaxY = DRAW_AREA.y + DRAW_AREA.height - pad;
+  const drawMinX = drawArea.x + pad;
+  const drawMaxX = drawArea.x + drawArea.width - pad;
+  const drawMinY = drawArea.y + pad;
+  const drawMaxY = drawArea.y + drawArea.height - pad;
   const clampPt = (x: number, y: number) => ({
     x: Math.max(drawMinX, Math.min(drawMaxX, x)),
     y: Math.max(drawMinY, Math.min(drawMaxY, y)),
@@ -237,6 +250,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const swipeHouseSnapshotDoneRef = useRef(false);
   const swipeHouseCountRef = useRef(0);
   const areaFillDragRef = useRef<{ x1: number; y1: number; x2: number; y2: number } | null>(null);
+  const groupDragRef = useRef<{
+    anchorId: string;
+    anchorStartX: number;
+    anchorStartY: number;
+    items: Array<{ id: string; startX: number; startY: number; node: Konva.Node }>;
+  } | null>(null);
 
   // Store selectors
   const project = useEditorStore((s) => s.project);
@@ -256,7 +275,11 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const panY = useEditorStore((s) => s.panY);
   const showGrid = useEditorStore((s) => s.showGrid);
   const snapToGrid = useEditorStore((s) => s.snapToGrid);
+  const snapToStreet = useEditorStore((s) => s.snapToStreet);
+  const groupSelectMode = useEditorStore((s) => s.groupSelectMode);
+  const showSettlementCountsOnMap = useEditorStore((s) => s.showSettlementCountsOnMap);
   const templateUnlocked = useEditorStore((s) => s.templateUnlocked);
+  const resizeHandlesEnabled = useEditorStore((s) => s.resizeHandlesEnabled);
 
   const setSelectedIds = useEditorStore((s) => s.setSelectedIds);
   const setEditingTextId = useEditorStore((s) => s.setEditingTextId);
@@ -271,6 +294,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const addHousesBatchAt = useEditorStore((s) => s.addHousesBatchAt);
   const addObject = useEditorStore((s) => s.addObject);
   const updateObject = useEditorStore((s) => s.updateObject);
+  const updateObjectsBatch = useEditorStore((s) => s.updateObjectsBatch);
   const deleteById = useEditorStore((s) => s.deleteById);
   const showToast = useEditorStore((s) => s.showToast);
   const pushHistorySnapshot = useEditorStore((s) => s.pushHistorySnapshot);
@@ -283,11 +307,28 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     [project.pages, project.activePageId]
   );
 
+  const pageLayout = useMemo(
+    () => getPageLayout(activePage.orientation),
+    [activePage.orientation]
+  );
+  const DRAW_AREA = pageLayout.drawArea;
+  const PAGE_WIDTH = pageLayout.width;
+  const PAGE_HEIGHT = pageLayout.height;
+
   const autoHouseCount = useMemo(() => countHouses(activePage), [activePage]);
   const autoSchMCount = useMemo(
     () => countSchoolsAndMadarsas(activePage),
     [activePage]
   );
+  const activeSettlementCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    if (!showSettlementCountsOnMap) return map;
+    const summary = computeSettlementCounts(activePage);
+    for (const entry of summary.entries) {
+      map.set(entry.settlement.id, entry.count);
+    }
+    return map;
+  }, [activePage, showSettlementCountsOnMap]);
 
   const snapValue = useCallback(
     (v: number) => (snapToGrid ? Math.round(v / GRID_SIZE) * GRID_SIZE : v),
@@ -300,7 +341,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const isInsideDrawArea = useCallback(
     (x: number, y: number) =>
       x >= DRAW_AREA.x && x <= DRAW_MAX_X && y >= DRAW_AREA.y && y <= DRAW_MAX_Y,
-    [DRAW_MAX_X, DRAW_MAX_Y]
+    [DRAW_AREA.x, DRAW_AREA.y, DRAW_MAX_X, DRAW_MAX_Y]
   );
 
   const clampToDrawArea = useCallback(
@@ -308,7 +349,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       x: Math.max(DRAW_AREA.x + padX, Math.min(DRAW_MAX_X - padX, x)),
       y: Math.max(DRAW_AREA.y + padY, Math.min(DRAW_MAX_Y - padY, y)),
     }),
-    [DRAW_MAX_X, DRAW_MAX_Y]
+    [DRAW_AREA.x, DRAW_AREA.y, DRAW_MAX_X, DRAW_MAX_Y]
   );
 
   const snapEndpointTo8Angles = useCallback(
@@ -336,7 +377,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         y: y0 + uy * t,
       };
     },
-    [DRAW_MAX_X, DRAW_MAX_Y]
+    [DRAW_AREA.x, DRAW_AREA.y, DRAW_MAX_X, DRAW_MAX_Y]
   );
 
   // Keep live transform ref in sync with Zustand store updates
@@ -345,24 +386,27 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   }, [zoom, panX, panY]);
 
   // Keep at least a comfortable margin of the A4 page reachable inside viewport
-  const clampPan = useCallback((nextX: number, nextY: number, nextZoom: number) => {
-    const el = containerRef.current;
-    if (!el) return { x: nextX, y: nextY };
-    const vw = el.clientWidth;
-    const vh = el.clientHeight;
-    const pw = PAGE_WIDTH * nextZoom;
-    const ph = PAGE_HEIGHT * nextZoom;
-    const keepVisibleX = Math.min(pw * 0.45, Math.max(90, vw * 0.28));
-    const keepVisibleY = Math.min(ph * 0.45, Math.max(90, vh * 0.28));
-    const minX = keepVisibleX - pw;
-    const maxX = vw - keepVisibleX;
-    const minY = keepVisibleY - ph;
-    const maxY = vh - keepVisibleY;
-    return {
-      x: Math.min(maxX, Math.max(minX, nextX)),
-      y: Math.min(maxY, Math.max(minY, nextY)),
-    };
-  }, []);
+  const clampPan = useCallback(
+    (nextX: number, nextY: number, nextZoom: number) => {
+      const el = containerRef.current;
+      if (!el) return { x: nextX, y: nextY };
+      const vw = el.clientWidth;
+      const vh = el.clientHeight;
+      const pw = PAGE_WIDTH * nextZoom;
+      const ph = PAGE_HEIGHT * nextZoom;
+      const keepVisibleX = Math.min(pw * 0.45, Math.max(90, vw * 0.28));
+      const keepVisibleY = Math.min(ph * 0.45, Math.max(90, vh * 0.28));
+      const minX = keepVisibleX - pw;
+      const maxX = vw - keepVisibleX;
+      const minY = keepVisibleY - ph;
+      const maxY = vh - keepVisibleY;
+      return {
+        x: Math.min(maxX, Math.max(minX, nextX)),
+        y: Math.min(maxY, Math.max(minY, nextY)),
+      };
+    },
+    [PAGE_WIDTH, PAGE_HEIGHT]
+  );
 
   const applyTransform = useCallback(
     (nextZoom: number, nextPanX: number, nextPanY: number) => {
@@ -411,7 +455,17 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     liveTransformRef.current = { zoom: nextZoom, panX: nextPanX, panY: nextPanY };
     setZoom(nextZoom);
     setPan(nextPanX, nextPanY);
-  }, [setZoom, setPan]);
+  }, [PAGE_WIDTH, PAGE_HEIGHT, setZoom, setPan]);
+
+  // Refit page smoothly whenever orientation changes (portrait <-> landscape)
+  const prevOrientationRef = useRef(pageLayout.orientation);
+  useEffect(() => {
+    if (prevOrientationRef.current !== pageLayout.orientation) {
+      prevOrientationRef.current = pageLayout.orientation;
+      const id = window.setTimeout(fitToScreen, 20);
+      return () => window.clearTimeout(id);
+    }
+  }, [pageLayout.orientation, fitToScreen]);
 
   // Measure container & auto-fit on first mount
   useEffect(() => {
@@ -451,12 +505,18 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     setFreehandPoints(null);
   }, [toolMode, housePlacementMode, activePage.id, activeShapeKind, lineSettings.kind]);
 
-  // Attach Konva Transformer to selected nodes
+  // Attach Konva Transformer only when Resize mode is ON AND zoomed in (>= 80%)
   useEffect(() => {
     const tr = trRef.current;
     const stage = stageRef.current;
     if (!tr || !stage) return;
-    if (toolMode !== 'SELECT' || selectedIds.length === 0 || editingTextId) {
+    if (
+      toolMode !== 'SELECT' ||
+      selectedIds.length === 0 ||
+      editingTextId ||
+      !resizeHandlesEnabled ||
+      zoom < 0.8
+    ) {
       tr.nodes([]);
       tr.getLayer()?.batchDraw();
       return;
@@ -474,7 +534,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     }
     tr.nodes(nodes);
     tr.getLayer()?.batchDraw();
-  }, [selectedIds, activePage, toolMode, editingTextId]);
+  }, [selectedIds, activePage, toolMode, editingTextId, resizeHandlesEnabled, zoom]);
 
   // Auto-focus inline text editor for instant mobile keyboard popup
   useEffect(() => {
@@ -725,12 +785,13 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         setExportPageState(null);
         return null;
       }
+      const targetLayout = getPageLayout(page.orientation);
       exportStageRef.current.draw();
       const dataUrl = exportStageRef.current.toDataURL({
         x: 0,
         y: 0,
-        width: PAGE_WIDTH,
-        height: PAGE_HEIGHT,
+        width: targetLayout.width,
+        height: targetLayout.height,
         pixelRatio,
         mimeType: 'image/png',
       });
@@ -916,13 +977,20 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         setEditingTextId(null);
         return;
       }
-      const textX = Math.max(DRAW_AREA.x, Math.min(DRAW_MAX_X - 120, clampedPt.x));
-      const textY = Math.max(DRAW_AREA.y, Math.min(DRAW_MAX_Y - 34, clampedPt.y));
+      const estH = Math.max(26, textSettings.fontSize * 1.5);
+      const placed = findNonOverlappingTextPosition(
+        clampedPt.x,
+        clampedPt.y,
+        170,
+        estH,
+        activePage.objects,
+        DRAW_AREA
+      );
       const newText: TextObject = {
         id: generateId('text'),
         type: 'text',
-        x: textX,
-        y: textY,
+        x: placed.x,
+        y: placed.y,
         text: '',
         fontSize: textSettings.fontSize,
         fontFamily: textSettings.fontFamily,
@@ -961,7 +1029,10 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       }
       if (housePlacementMode === 'swipe') {
         if ('touches' in e.evt) e.evt.preventDefault();
-        const hp = clampToDrawArea(pt.x, pt.y, hPad);
+        const rawHp = snapToStreet
+          ? snapPointToNearestStreet(pt.x, pt.y, hSize, activePage.objects)
+          : pt;
+        const hp = clampToDrawArea(rawHp.x, rawHp.y, hPad);
         isSwipingHousesRef.current = true;
         swipeHouseLastPtRef.current = hp;
         swipeHouseSnapshotDoneRef.current = true;
@@ -1003,7 +1074,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         locked: false,
       };
       addObject(sym, true);
-      if (sym.symbolKind === 'transit_point' || sym.symbolKind === 'aic_point') {
+      if (PROMPT_LABEL_SYMBOLS.has(sym.symbolKind)) {
         setSelectedIds([sym.id]);
         setEditingSymbolId(sym.id);
       }
@@ -1176,7 +1247,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         const uy = dy / dist;
         const pts: Array<{ x: number; y: number }> = [];
         for (let i = 1; i <= steps; i++) {
-          const p = clampToDrawArea(last.x + ux * spacing * i, last.y + uy * spacing * i, hPad);
+          const rx = last.x + ux * spacing * i;
+          const ry = last.y + uy * spacing * i;
+          const snappedPt = snapToStreet
+            ? snapPointToNearestStreet(rx, ry, hSize, activePage.objects)
+            : { x: rx, y: ry };
+          const p = clampToDrawArea(snappedPt.x, snappedPt.y, hPad);
           pts.push(p);
         }
         if (pts.length > 0) {
@@ -1487,7 +1563,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         eraseObjectById(id, true);
         return;
       }
-      if (additive) {
+      if (additive || groupSelectMode) {
         const exists = selectedIds.includes(id);
         setSelectedIds(
           exists ? selectedIds.filter((x) => x !== id) : [...selectedIds, id]
@@ -1496,7 +1572,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         setSelectedIds([id]);
       }
     },
-    [toolMode, eraseObjectById, selectedIds, setSelectedIds]
+    [toolMode, groupSelectMode, eraseObjectById, selectedIds, setSelectedIds]
   );
 
   const handleDoubleInteract = useCallback(
@@ -1507,11 +1583,14 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         setEditingTextId(obj.id);
       } else if (
         obj.type === 'symbol' &&
-        (obj.symbolKind === 'transit_point' || obj.symbolKind === 'aic_point') &&
+        PROMPT_LABEL_SYMBOLS.has(obj.symbolKind) &&
         !obj.locked
       ) {
         setSelectedIds([obj.id]);
-        if (!(obj.label || '').trim()) {
+        if (
+          (obj.symbolKind === 'transit_point' || obj.symbolKind === 'aic_point') &&
+          !(obj.label || '').trim()
+        ) {
           updateObject(
             obj.id,
             { label: obj.symbolKind === 'aic_point' ? 'AIC-' : 'T-' },
@@ -1525,16 +1604,43 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   );
 
   const handleObjDragStart = useCallback(
-    (obj: MapObject) => {
+    (obj: MapObject, e: Konva.KonvaEventObject<DragEvent>) => {
       dragMoveSnapshotDone.current = false;
       if (!selectedIds.includes(obj.id)) {
+        groupDragRef.current = null;
         setSelectedIds([obj.id]);
+        return;
       }
+      if (selectedIds.length >= 2) {
+        const stage = e.target.getStage();
+        if (stage) {
+          const items: Array<{ id: string; startX: number; startY: number; node: Konva.Node }> = [];
+          for (const id of selectedIds) {
+            if (id === obj.id) continue;
+            const targetObj = activePage.objects.find((o) => o.id === id);
+            if (!targetObj || targetObj.locked) continue;
+            const gState = getLayerGroupState(activePage, getObjectLayerGroup(targetObj));
+            if (gState.locked || !gState.visible) continue;
+            const node = stage.findOne(`#${id}`);
+            if (node) {
+              items.push({ id, startX: node.x(), startY: node.y(), node });
+            }
+          }
+          groupDragRef.current = {
+            anchorId: obj.id,
+            anchorStartX: e.target.x(),
+            anchorStartY: e.target.y(),
+            items,
+          };
+          return;
+        }
+      }
+      groupDragRef.current = null;
     },
-    [selectedIds, setSelectedIds]
+    [selectedIds, setSelectedIds, activePage]
   );
 
-  // Smart alignment guides while dragging (clamped strictly inside DRAW_AREA)
+  // Smart alignment guides while dragging (clamped strictly inside DRAW_AREA) + synchronized group drag
   const handleObjDragMove = useCallback(
     (obj: MapObject, e: Konva.KonvaEventObject<DragEvent>) => {
       const node = e.target;
@@ -1548,17 +1654,21 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
 
       const activeGuides: GuideLine[] = [];
       const threshold = 5;
-      for (const other of activePage.objects) {
-        if (other.id === obj.id || !other.visible) continue;
-        if (Math.abs(other.x - nx) < threshold) {
-          nx = other.x;
-          activeGuides.push({ orientation: 'V', pos: other.x });
+      const gDrag = groupDragRef.current;
+      const isGroupDrag = Boolean(gDrag && gDrag.anchorId === obj.id && gDrag.items.length > 0);
+      if (!isGroupDrag) {
+        for (const other of activePage.objects) {
+          if (other.id === obj.id || !other.visible) continue;
+          if (Math.abs(other.x - nx) < threshold) {
+            nx = other.x;
+            activeGuides.push({ orientation: 'V', pos: other.x });
+          }
+          if (Math.abs(other.y - ny) < threshold) {
+            ny = other.y;
+            activeGuides.push({ orientation: 'H', pos: other.y });
+          }
+          if (activeGuides.length >= 2) break;
         }
-        if (Math.abs(other.y - ny) < threshold) {
-          ny = other.y;
-          activeGuides.push({ orientation: 'H', pos: other.y });
-        }
-        if (activeGuides.length >= 2) break;
       }
 
       const pad =
@@ -1567,6 +1677,16 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
 
       node.x(clamped.x);
       node.y(clamped.y);
+
+      if (isGroupDrag && gDrag) {
+        const dx = clamped.x - gDrag.anchorStartX;
+        const dy = clamped.y - gDrag.anchorStartY;
+        for (const item of gDrag.items) {
+          item.node.x(item.startX + dx);
+          item.node.y(item.startY + dy);
+        }
+      }
+
       setGuides(activeGuides);
     },
     [activePage.objects, snapToGrid, clampToDrawArea]
@@ -1583,11 +1703,43 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       const ny = clamped.y;
       node.x(nx);
       node.y(ny);
+
+      const gDrag = groupDragRef.current;
+      groupDragRef.current = null;
+
+      if (gDrag && gDrag.anchorId === obj.id && gDrag.items.length > 0) {
+        const dx = nx - gDrag.anchorStartX;
+        const dy = ny - gDrag.anchorStartY;
+        const updates: Array<{ id: string; patch: Partial<MapObject> }> = [];
+        if (nx !== obj.x || ny !== obj.y) {
+          updates.push({ id: obj.id, patch: { x: nx, y: ny } });
+        }
+        for (const item of gDrag.items) {
+          const targetObj = activePage.objects.find((o) => o.id === item.id);
+          const itemPad =
+            targetObj && (targetObj.type === 'house' || targetObj.type === 'symbol')
+              ? targetObj.size / 2
+              : 0;
+          const ic = clampToDrawArea(
+            Math.round(item.startX + dx),
+            Math.round(item.startY + dy),
+            itemPad
+          );
+          item.node.x(ic.x);
+          item.node.y(ic.y);
+          updates.push({ id: item.id, patch: { x: ic.x, y: ic.y } });
+        }
+        if (updates.length > 0) {
+          updateObjectsBatch(updates, true);
+        }
+        return;
+      }
+
       if (nx !== obj.x || ny !== obj.y) {
         updateObject(obj.id, { x: nx, y: ny }, true);
       }
     },
-    [updateObject, clampToDrawArea]
+    [activePage.objects, updateObject, updateObjectsBatch, clampToDrawArea]
   );
 
   const handleObjTransformEnd = useCallback(
@@ -1696,7 +1848,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       );
     }
     return lines;
-  }, [showGrid, DRAW_MAX_X, DRAW_MAX_Y]);
+  }, [showGrid, DRAW_AREA.x, DRAW_AREA.y, DRAW_MAX_X, DRAW_MAX_Y]);
 
   // Active inline text editing object
   const editingTextObj = useMemo(() => {
@@ -1708,9 +1860,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
   const editingTeamSymbolObj = useMemo(() => {
     if (!editingSymbolId) return null;
     const obj = activePage.objects.find((o) => o.id === editingSymbolId);
-    return obj &&
-      obj.type === 'symbol' &&
-      (obj.symbolKind === 'transit_point' || obj.symbolKind === 'aic_point')
+    return obj && obj.type === 'symbol' && PROMPT_LABEL_SYMBOLS.has(obj.symbolKind)
       ? obj
       : null;
   }, [editingSymbolId, activePage.objects]);
@@ -1788,6 +1938,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
             fields={activePage.fields}
             autoHouseCount={autoHouseCount}
             autoSchMCount={autoSchMCount}
+            orientation={pageLayout.orientation}
             offsets={activePage.templateOffsets}
             legendItems={activePage.legendItems}
             unlocked={templateUnlocked}
@@ -1833,6 +1984,17 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                     visible: obj.visible && gState.visible,
                     locked: obj.locked || gState.locked,
                   };
+            const flipAbove =
+              obj.type === 'symbol'
+                ? shouldFlipSymbolLabelAbove(obj, activePage.objects)
+                : false;
+            const sCount =
+              obj.type === 'symbol' &&
+              obj.symbolKind === 'settlement' &&
+              showSettlementCountsOnMap &&
+              activeSettlementCountMap.has(obj.id)
+                ? String(activeSettlementCountMap.get(obj.id))
+                : undefined;
             return (
               <MapObjectNode
                 key={obj.id}
@@ -1850,6 +2012,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                 onContextMenu={handleObjContextMenu}
                 onVertexDrag={handleVertexDrag}
                 onDeleteFootprint={handleDeleteFootprint}
+                flipLabelAbove={flipAbove}
+                settlementCountLabel={sCount}
               />
             );
           })}
@@ -2178,7 +2342,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                 );
             const previewPts =
               activeBox.width >= 28 && activeBox.height >= 24
-                ? computeAreaFillHousePoints(activeBox, previewCount, hSize)
+                ? computeAreaFillHousePoints(activeBox, previewCount, hSize, DRAW_AREA)
                 : [];
             const startNum = computeNextHouseNumber(activePage);
             const r = Math.max(7, Math.min(13, hSize * 0.4));
@@ -2246,60 +2410,90 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       </Stage>
 
       {/* Offscreen Export Stage for multi-page PDF generation */}
-      {exportPageState && (
-        <div className="fixed -left-[9999px] -top-[9999px] pointer-events-none">
-          <Stage ref={exportStageRef} width={PAGE_WIDTH} height={PAGE_HEIGHT}>
-            <Layer>
-              <MasterTemplateLayer
-                fields={exportPageState.fields}
-                autoHouseCount={countHouses(exportPageState)}
-                autoSchMCount={countSchoolsAndMadarsas(exportPageState)}
-                offsets={exportPageState.templateOffsets}
-                legendItems={exportPageState.legendItems}
-                unlocked={false}
-                onEditField={() => {}}
-                onOffsetChange={() => {}}
-                isExporting
-              />
-              <Group
-                clipX={DRAW_AREA.x}
-                clipY={DRAW_AREA.y}
-                clipWidth={DRAW_AREA.width}
-                clipHeight={DRAW_AREA.height}
-              >
-                {getOrderedObjectsForPage(exportPageState).map((obj) => {
-                  const gState = getLayerGroupState(
-                    exportPageState,
-                    getObjectLayerGroup(obj)
-                  );
-                  const effectiveObj = gState.visible ? obj : { ...obj, visible: false };
-                  return (
-                    <MapObjectNode
-                      key={obj.id}
-                      obj={effectiveObj}
-                      isSelected={false}
-                      isSingleSelected={false}
-                      isSelectMode={false}
-                      isEditingText={false}
-                      onSelect={() => {}}
-                      onDoubleInteract={() => {}}
-                      onDragStart={() => {}}
-                      onDragMove={() => {}}
-                      onDragEnd={() => {}}
-                      onTransformEnd={() => {}}
-                      onContextMenu={() => {}}
-                      onVertexDrag={() => {}}
-                    />
-                  );
-                })}
-              </Group>
-            </Layer>
-          </Stage>
-        </div>
-      )}
+      {exportPageState && (() => {
+        const exportLayout = getPageLayout(exportPageState.orientation);
+        return (
+          <div className="fixed -left-[9999px] -top-[9999px] pointer-events-none">
+            <Stage ref={exportStageRef} width={exportLayout.width} height={exportLayout.height}>
+              <Layer>
+                <MasterTemplateLayer
+                  fields={exportPageState.fields}
+                  autoHouseCount={countHouses(exportPageState)}
+                  autoSchMCount={countSchoolsAndMadarsas(exportPageState)}
+                  orientation={exportLayout.orientation}
+                  offsets={exportPageState.templateOffsets}
+                  legendItems={exportPageState.legendItems}
+                  unlocked={false}
+                  onEditField={() => {}}
+                  onOffsetChange={() => {}}
+                  isExporting
+                />
+                <Group
+                  clipX={exportLayout.drawArea.x}
+                  clipY={exportLayout.drawArea.y}
+                  clipWidth={exportLayout.drawArea.width}
+                  clipHeight={exportLayout.drawArea.height}
+                >
+                  {(() => {
+                    const expCountMap = new Map<string, number>();
+                    if (showSettlementCountsOnMap) {
+                      const summary = computeSettlementCounts(exportPageState);
+                      for (const entry of summary.entries) {
+                        expCountMap.set(entry.settlement.id, entry.count);
+                      }
+                    }
+                    return getOrderedObjectsForPage(exportPageState).map((obj) => {
+                      const gState = getLayerGroupState(
+                        exportPageState,
+                        getObjectLayerGroup(obj)
+                      );
+                      const effectiveObj = gState.visible ? obj : { ...obj, visible: false };
+                      const flipAbove =
+                        obj.type === 'symbol'
+                          ? shouldFlipSymbolLabelAbove(obj, exportPageState.objects)
+                          : false;
+                      const sCount =
+                        obj.type === 'symbol' &&
+                        obj.symbolKind === 'settlement' &&
+                        showSettlementCountsOnMap &&
+                        expCountMap.has(obj.id)
+                          ? String(expCountMap.get(obj.id))
+                          : undefined;
+                      return (
+                        <MapObjectNode
+                          key={obj.id}
+                          obj={effectiveObj}
+                          isSelected={false}
+                          isSingleSelected={false}
+                          isSelectMode={false}
+                          isEditingText={false}
+                          onSelect={() => {}}
+                          onDoubleInteract={() => {}}
+                          onDragStart={() => {}}
+                          onDragMove={() => {}}
+                          onDragEnd={() => {}}
+                          onTransformEnd={() => {}}
+                          onContextMenu={() => {}}
+                          onVertexDrag={() => {}}
+                          flipLabelAbove={flipAbove}
+                          settlementCountLabel={sCount}
+                        />
+                      );
+                    });
+                  })()}
+                </Group>
+              </Layer>
+            </Stage>
+          </div>
+        );
+      })()}
 
       {/* Floating segmented zoom control (+ | Fit | −) */}
-      <div className="absolute bottom-3 right-3 z-20 flex items-center bg-white/95 backdrop-blur-sm border border-slate-200 rounded-full shadow-md divide-x divide-slate-200 overflow-hidden no-print">
+      <div
+        className={`${
+          editingTextObj || editingTemplateField ? 'compact-tools:hidden ' : ''
+        }absolute bottom-3 right-3 z-20 flex items-center bg-white/95 backdrop-blur-sm border border-slate-200 rounded-full shadow-md divide-x divide-slate-200 overflow-hidden no-print`}
+      >
         <button
           type="button"
           onClick={() => zoomAtCenter(1.22)}
@@ -2400,7 +2594,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                   const pts = computeAreaFillHousePoints(
                     pendingAreaFill,
                     areaFillCount,
-                    activePage.houseSettings.size
+                    activePage.houseSettings.size,
+                    DRAW_AREA
                   );
                   const created = addHousesBatchAt(pts, true);
                   setPendingAreaFill(null);
@@ -2465,12 +2660,22 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
       )}
 
       {/* Inline Text Editor Overlay (Supports Urdu RTL & Mobile Keyboard) */}
-      {editingTextObj && (
+      {editingTextObj && (() => {
+        const editorWidth = Math.max(150, Math.min(280, editingTextObj.width * zoom));
+        const maxLeft =
+          viewportSize.width > 0
+            ? Math.max(8, viewportSize.width - editorWidth - 12)
+            : Infinity;
+        const maxTop =
+          viewportSize.height > 0 ? Math.max(8, viewportSize.height - 135) : Infinity;
+        const editorLeft = Math.min(maxLeft, Math.max(8, editingTextObj.x * zoom + panX));
+        const editorTop = Math.min(maxTop, Math.max(8, editingTextObj.y * zoom + panY));
+        return (
         <div
           className="absolute z-30 no-print"
           style={{
-            left: Math.max(8, editingTextObj.x * zoom + panX),
-            top: Math.max(8, editingTextObj.y * zoom + panY),
+            left: editorLeft,
+            top: editorTop,
           }}
         >
           <textarea
@@ -2550,6 +2755,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
           />
           <div className="flex items-center gap-1 mt-1">
             <button
+              onTouchStart={(e) => e.preventDefault()}
               onMouseDown={(e) => {
                 e.preventDefault();
                 updateObject(
@@ -2569,6 +2775,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
               {editingTextObj.direction === 'rtl' ? 'Switch EN' : 'اردو RTL'}
             </button>
             <button
+              onTouchStart={(e) => e.preventDefault()}
               onMouseDown={(e) => {
                 e.preventDefault();
                 commitTextEdit();
@@ -2579,89 +2786,155 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
             </button>
           </div>
         </div>
-      )}
+        );
+      })()}
 
-      {/* Inline Team / AIC Number Editor Overlay */}
+      {/* Inline Symbol Label Editor Overlay (Team, AIC, School, TSC, Settlement) */}
       {editingTeamSymbolObj && (() => {
-        const isAicBadge = editingTeamSymbolObj.symbolKind === 'aic_point';
-        const defaultPrefix = isAicBadge ? 'AIC-' : 'T-';
-        const clearBarePrefix = () => {
-          if ((editingTeamSymbolObj.label || '').trim() === defaultPrefix) {
+        const kind = editingTeamSymbolObj.symbolKind;
+        const isAicBadge = kind === 'aic_point';
+        const isTeamBadge = kind === 'transit_point';
+        const isBadge = isAicBadge || isTeamBadge;
+        const defaultPrefix = isAicBadge ? 'AIC-' : isTeamBadge ? 'T-' : '';
+        const metaConfig =
+          kind === 'aic_point'
+            ? {
+                title: 'AIC #',
+                placeholder: 'AIC-1, AIC-2',
+                border: 'border-orange-600',
+                titleText: 'text-orange-700',
+                inputText: 'text-orange-700 focus:border-orange-600',
+                btn: 'bg-orange-600 hover:bg-orange-700',
+                widthClass: 'w-24',
+                popupWidth: 205,
+              }
+            : kind === 'transit_point'
+              ? {
+                  title: 'Team #',
+                  placeholder: 'T-1, T-2',
+                  border: 'border-teal-600',
+                  titleText: 'text-teal-700',
+                  inputText: 'text-blue-700 focus:border-teal-600',
+                  btn: 'bg-teal-600 hover:bg-teal-700',
+                  widthClass: 'w-24',
+                  popupWidth: 210,
+                }
+              : kind === 'school'
+                ? {
+                    title: 'School',
+                    placeholder: 'School name...',
+                    border: 'border-blue-600',
+                    titleText: 'text-blue-700',
+                    inputText: 'text-slate-900 focus:border-blue-600',
+                    btn: 'bg-blue-600 hover:bg-blue-700',
+                    widthClass: 'w-36',
+                    popupWidth: 250,
+                  }
+                : kind === 'health_facility'
+                  ? {
+                      title: 'TSC',
+                      placeholder: 'TSC name...',
+                      border: 'border-emerald-600',
+                      titleText: 'text-emerald-700',
+                      inputText: 'text-slate-900 focus:border-emerald-600',
+                      btn: 'bg-emerald-600 hover:bg-emerald-700',
+                      widthClass: 'w-36',
+                      popupWidth: 240,
+                    }
+                  : {
+                      title: 'Settlement',
+                      placeholder: 'Settlement name...',
+                      border: 'border-indigo-600',
+                      titleText: 'text-indigo-700',
+                      inputText: 'text-slate-900 focus:border-indigo-600',
+                      btn: 'bg-indigo-600 hover:bg-indigo-700',
+                      widthClass: 'w-36',
+                      popupWidth: 270,
+                    };
+
+        const finishEdit = () => {
+          const raw = (editingTeamSymbolObj.label || '').trim();
+          if (isBadge && raw === defaultPrefix) {
+            updateObject(editingTeamSymbolObj.id, { label: '' }, false);
+          } else if (!isBadge && !raw) {
             updateObject(editingTeamSymbolObj.id, { label: '' }, false);
           }
           setEditingSymbolId(null);
         };
+
+        const applyLabelUpdate = (val: string) => {
+          const isUrdu = /[\u0600-\u06FF\u0750-\u077F]/.test(val);
+          updateObject(
+            editingTeamSymbolObj.id,
+            {
+              label: val,
+              labelDirection: isUrdu ? 'rtl' : 'ltr',
+            },
+            false
+          );
+        };
+
+        const maxLeft =
+          viewportSize.width > 0
+            ? Math.max(8, viewportSize.width - metaConfig.popupWidth - 8)
+            : Infinity;
+        const maxTop =
+          viewportSize.height > 0 ? Math.max(8, viewportSize.height - 64) : Infinity;
+
         return (
           <div
             className="absolute z-30 no-print"
             style={{
-              left: Math.max(
-                8,
-                Math.min(
-                  editingTeamSymbolObj.x * zoom + panX - 75,
-                  viewportSize.width - 210
-                )
+              left: Math.min(
+                maxLeft,
+                Math.max(8, editingTeamSymbolObj.x * zoom + panX - metaConfig.popupWidth / 2)
               ),
-              top: Math.max(8, editingTeamSymbolObj.y * zoom + panY + 22),
+              top: Math.min(maxTop, Math.max(8, editingTeamSymbolObj.y * zoom + panY + 22)),
             }}
           >
             <div
-              className={`flex items-center gap-1 bg-white border-2 rounded-lg shadow-xl p-1 ${
-                isAicBadge ? 'border-orange-600' : 'border-teal-600'
-              }`}
+              className={`flex items-center gap-1 bg-white border-2 rounded-lg shadow-xl p-1 ${metaConfig.border}`}
             >
               <span
-                className={`text-[10px] font-bold px-1 whitespace-nowrap ${
-                  isAicBadge ? 'text-orange-700' : 'text-teal-700'
-                }`}
+                className={`text-[10px] font-bold px-1 whitespace-nowrap ${metaConfig.titleText}`}
               >
-                {isAicBadge ? 'AIC #' : 'Team #'}
+                {metaConfig.title}
               </span>
               <input
                 ref={symbolInputRef}
                 type="text"
+                dir={editingTeamSymbolObj.labelDirection || 'ltr'}
                 autoCapitalize="words"
                 value={editingTeamSymbolObj.label ?? defaultPrefix}
-                placeholder={isAicBadge ? 'AIC-1, AIC-2' : 'T-1, T-2'}
+                placeholder={metaConfig.placeholder}
                 onChange={(e) => {
                   const target = e.currentTarget;
                   if ((e.nativeEvent as InputEvent).isComposing) {
-                    updateObject(editingTeamSymbolObj.id, { label: target.value }, false);
+                    applyLabelUpdate(target.value);
                   } else {
-                    applyCapitalizeWithCursor(target, target.value, (val) =>
-                      updateObject(editingTeamSymbolObj.id, { label: val }, false)
-                    );
+                    applyCapitalizeWithCursor(target, target.value, applyLabelUpdate);
                   }
                 }}
                 onCompositionEnd={(e) => {
                   const target = e.currentTarget;
-                  applyCapitalizeWithCursor(target, target.value, (val) =>
-                    updateObject(editingTeamSymbolObj.id, { label: val }, false)
-                  );
+                  applyCapitalizeWithCursor(target, target.value, applyLabelUpdate);
                 }}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter' || e.key === 'Escape') {
-                    clearBarePrefix();
+                    finishEdit();
                   }
                 }}
-                onBlur={clearBarePrefix}
-                className={`w-24 px-2 py-1 text-xs font-bold bg-slate-50 rounded outline-none border border-slate-200 ${
-                  isAicBadge
-                    ? 'text-orange-700 focus:border-orange-600'
-                    : 'text-blue-700 focus:border-teal-600'
-                }`}
+                onBlur={finishEdit}
+                className={`${metaConfig.widthClass} px-2 py-1 text-xs font-bold bg-slate-50 rounded outline-none border border-slate-200 ${metaConfig.inputText}`}
               />
               <button
                 type="button"
+                onTouchStart={(e) => e.preventDefault()}
                 onMouseDown={(e) => {
                   e.preventDefault();
-                  clearBarePrefix();
+                  finishEdit();
                 }}
-                className={`px-2 py-1 text-[11px] font-semibold text-white rounded cursor-pointer ${
-                  isAicBadge
-                    ? 'bg-orange-600 hover:bg-orange-700'
-                    : 'bg-teal-600 hover:bg-teal-700'
-                }`}
+                className={`px-2 py-1 text-[11px] font-semibold text-white rounded cursor-pointer ${metaConfig.btn}`}
               >
                 OK
               </button>

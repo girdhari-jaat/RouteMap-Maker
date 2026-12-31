@@ -8,11 +8,7 @@ import {
 } from '../constants/layers';
 import {
   DEFAULT_TEMPLATE_FIELDS,
-  DEFAULT_TEMPLATE_OFFSETS,
   DRAW_AREA,
-  HEADER_PANEL_SIZE,
-  INFO_PANEL_SIZE,
-  LEGEND_PANEL_SIZE,
   LINE_PRESETS,
   PAGE_HEIGHT,
   PAGE_MARGIN,
@@ -20,7 +16,9 @@ import {
   TEMPLATE_COLORS,
   getCompassOrientation,
   getDashArray,
+  getPageLayout,
   getPageLegendItems,
+  getPageOrientation,
 } from '../constants/template';
 import {
   HouseObject,
@@ -35,6 +33,7 @@ import {
 } from '../types/map';
 import { countHouses, countSchoolsAndMadarsas } from '../store/useEditorStore';
 import { generateId } from './id';
+import { computeSettlementCounts, shouldFlipSymbolLabelAbove } from './mapTools';
 import { measureTextBackgroundBox } from './text';
 import {
   computeDoubleArrowTracks,
@@ -204,12 +203,13 @@ function renderSymbolSvgBody(
         <path d="M 13 27 L 13 22 A 3 3 0 0 1 19 22 L 19 27 Z" fill="#dc2626"/>
         <line x1="9" y1="18" x2="23" y2="18" stroke="#dc2626" stroke-width="1.4"/>`;
     case 'school':
-      return `
+      return `<g transform="translate(16,0) scale(0.9,1) translate(-16,0)">
         <rect x="3.6" y="14" width="22.4" height="13" fill="#ffffff" stroke="#111827" stroke-width="1.8"/>
         <polyline points="0.8,15 14.8,6.8 28.8,15" fill="none" stroke="#111827" stroke-width="2" stroke-linejoin="round"/>
         <text x="14.8" y="24" text-anchor="middle" fill="#111827" font-size="11" font-weight="700" font-family="DM Sans, sans-serif">S</text>
         <line x1="26.6" y1="5.5" x2="26.6" y2="15" stroke="#111827" stroke-width="1.5"/>
-        <path d="M 26.6 5.5 L 31.6 7.8 L 26.6 10.2 Z" fill="#16803c"/>`;
+        <path d="M 26.6 5.5 L 31.6 7.8 L 26.6 10.2 Z" fill="#16803c"/>
+      </g>`;
     case 'madarsa':
       return `
         <rect x="4.5" y="9.5" width="3.2" height="18.5" fill="#b8bcc2" stroke="#4b5563" stroke-width="0.9"/>
@@ -451,7 +451,11 @@ function renderObjectTransform(obj: MapObject): string {
   return parts.join(' ');
 }
 
-function renderObjectSvg(obj: MapObject): string {
+function renderObjectSvg(
+  obj: MapObject,
+  allObjects?: MapObject[],
+  settlementCountMap?: Map<string, number>
+): string {
   if (!obj.visible) return '';
   const tf = renderObjectTransform(obj);
   const op = obj.opacity !== undefined && obj.opacity < 1 ? ` opacity="${obj.opacity}"` : '';
@@ -524,9 +528,23 @@ function renderObjectSvg(obj: MapObject): string {
   if (obj.type === 'symbol') {
     const s = obj as SymbolObject;
     const sc = s.size / 32;
+    const baseLabel = (s.label || '').trim();
+    const countVal =
+      s.symbolKind === 'settlement' && settlementCountMap?.has(s.id)
+        ? settlementCountMap.get(s.id)
+        : undefined;
+    const displayLabel =
+      countVal !== undefined
+        ? baseLabel
+          ? `${baseLabel} (${countVal})`
+          : `(${countVal})`
+        : baseLabel;
+    const flipAbove = allObjects ? shouldFlipSymbolLabelAbove(s, allObjects) : false;
+    const labelFontSize = s.labelFontSize || 11;
+    const labelY = flipAbove ? -(s.size / 2 + 6) : s.size / 2 + labelFontSize + 2;
     const label =
-      s.symbolKind !== 'transit_point' && s.symbolKind !== 'aic_point' && s.label?.trim()
-        ? `<text x="0" y="${s.size / 2 + (s.labelFontSize || 11) + 2}" text-anchor="middle" font-family="DM Sans, Noto Nastaliq Urdu, sans-serif" font-size="${s.labelFontSize || 11}" font-weight="700" fill="#111827">${escXml(s.label)}</text>`
+      s.symbolKind !== 'transit_point' && s.symbolKind !== 'aic_point' && displayLabel
+        ? `<text x="0" y="${labelY}" text-anchor="middle" font-family="DM Sans, Noto Nastaliq Urdu, sans-serif" font-size="${labelFontSize}" font-weight="700" fill="#111827">${escXml(displayLabel)}</text>`
         : '';
     return `<g id="${escXml(obj.id)}" transform="${tf}"${op}>
       <g transform="scale(${sc}) translate(-16,-16)">${renderSymbolSvgBody(s.symbolKind, s.color, undefined, s.label)}</g>
@@ -703,10 +721,12 @@ function renderObjectSvg(obj: MapObject): string {
 }
 
 function renderTemplateSvg(page: MapPage): string {
-  const infoPos = page.templateOffsets?.infoPanel || DEFAULT_TEMPLATE_OFFSETS.infoPanel;
-  const compassPos = page.templateOffsets?.compass || DEFAULT_TEMPLATE_OFFSETS.compass;
-  const legendPos = page.templateOffsets?.legend || DEFAULT_TEMPLATE_OFFSETS.legend;
-  const headerPos = page.templateOffsets?.header || DEFAULT_TEMPLATE_OFFSETS.header;
+  const layout = getPageLayout(getPageOrientation(page));
+  const isPortrait = layout.isPortrait;
+  const infoPos = page.templateOffsets?.infoPanel || layout.defaultOffsets.infoPanel;
+  const compassPos = page.templateOffsets?.compass || layout.defaultOffsets.compass;
+  const legendPos = page.templateOffsets?.legend || layout.defaultOffsets.legend;
+  const headerPos = page.templateOffsets?.header || layout.defaultOffsets.header;
   const housesText =
     page.fields.housesOverride.trim() !== ''
       ? page.fields.housesOverride
@@ -731,9 +751,17 @@ function renderTemplateSvg(page: MapPage): string {
     { label: 'Sch:/M #:', value: schMText },
   ];
 
+  const rowHeight = isPortrait ? 31 : 26;
+  const infoTitleY = isPortrait ? 34 : 30;
+  const infoStartBaseline = isPortrait ? 57 : 49;
+  const legendRowHeight = isPortrait ? 24.4 : 23.8;
+  const legendTopPad = isPortrait ? 18 : 19;
+  const legendColWidth = isPortrait ? layout.legendSize.width / 2 : layout.legendSize.width;
+  const compassScale = layout.compassSize / 112;
+
   const rowsMarkup = infoRows
     .map((r, i) => {
-      const ry = 49 + i * 26;
+      const ry = infoStartBaseline + i * rowHeight;
       if (r.isUc) {
         return `<text x="8" y="${ry}" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="14.5" font-weight="700" fill="${page.fields.uc ? TEMPLATE_COLORS.titleBlue : '#475569'}">${escXml(r.label)}</text>`;
       }
@@ -750,7 +778,10 @@ function renderTemplateSvg(page: MapPage): string {
     .join('\n');
 
   const legendMarkup = getPageLegendItems(page.legendItems).map((item, idx) => {
-    const cy = 19 + idx * 23.8;
+    const col = isPortrait ? (idx < 9 ? 0 : 1) : 0;
+    const rowIdx = isPortrait ? idx % 9 : idx;
+    const colX = col * legendColWidth;
+    const cy = legendTopPad + rowIdx * legendRowHeight;
     let icon = '';
     if (item.kind === 'line' && item.lineKind) {
       if (item.lineKind === 'road') {
@@ -793,46 +824,41 @@ function renderTemplateSvg(page: MapPage): string {
     } else if (item.kind === 'symbol' && item.symbolKind) {
       icon = `<g transform="translate(32,${cy}) scale(${22 / 32}) translate(-16,-16)">${renderSymbolSvgBody(item.symbolKind)}</g>`;
     }
-    return `${icon}<text x="64" y="${cy + 4}" font-family="DM Sans, sans-serif" font-size="11.5" font-weight="700" fill="#111827">${escXml(item.label)}</text>`;
+    const inner = `${icon}<text x="64" y="${cy + 4}" font-family="DM Sans, sans-serif" font-size="11.5" font-weight="700" fill="#111827">${escXml(item.label)}</text>`;
+    return colX > 0 ? `<g transform="translate(${colX},0)">${inner}</g>` : inner;
   }).join('\n');
 
-  return `<g id="master-template">
-    <rect x="0" y="0" width="${PAGE_WIDTH}" height="${PAGE_HEIGHT}" fill="#ffffff"/>
-    <rect x="${PAGE_MARGIN}" y="${PAGE_MARGIN}" width="${PAGE_WIDTH - PAGE_MARGIN * 2}" height="${PAGE_HEIGHT - PAGE_MARGIN * 2}" fill="none" stroke="${TEMPLATE_COLORS.outerBorder}" stroke-width="2"/>
-    <g transform="translate(${infoPos.x},${infoPos.y})">
-      <rect width="${INFO_PANEL_SIZE.width}" height="${INFO_PANEL_SIZE.height}" fill="#ffffff" stroke="${TEMPLATE_COLORS.panelBorder}" stroke-width="1.8"/>
-      <text x="${INFO_PANEL_SIZE.width / 2}" y="22" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="13.5" font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">Polio Team Route Map</text>
-      <line x1="0" y1="30" x2="${INFO_PANEL_SIZE.width}" y2="30" stroke="${TEMPLATE_COLORS.panelBorder}" stroke-width="0.8" stroke-opacity="0.3"/>
-      ${rowsMarkup}
-    </g>
-    ${(() => {
-      const o = getCompassOrientation(page.fields.direction || 'N');
-      return `<g transform="translate(${compassPos.x},${compassPos.y})">
-      <text x="0" y="-44" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="${o.top === 'N' ? '#dc1e1e' : '#111827'}">${o.top}</text>
-      <text x="0" y="56" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="${o.bottom === 'N' ? '#dc1e1e' : '#111827'}">${o.bottom}</text>
-      <text x="51" y="6" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="${o.right === 'N' ? '#dc1e1e' : '#111827'}">${o.right}</text>
-      <text x="-53" y="6" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="${o.left === 'N' ? '#dc1e1e' : '#111827'}">${o.left}</text>
-      <line x1="0" y1="-34" x2="0" y2="34" stroke="#111827" stroke-width="1.6"/>
-      <line x1="-34" y1="0" x2="34" y2="0" stroke="#111827" stroke-width="1.6"/>
-      <path d="M 0 -38 L -3.5 -30 L 3.5 -30 Z" fill="${o.top === 'N' ? '#dc1e1e' : '#111827'}"/>
-      <path d="M 0 38 L -3.5 30 L 3.5 30 Z" fill="${o.bottom === 'N' ? '#dc1e1e' : '#111827'}"/>
-      <path d="M 38 0 L 30 -3.5 L 30 3.5 Z" fill="${o.right === 'N' ? '#dc1e1e' : '#111827'}"/>
-      <path d="M -38 0 L -30 -3.5 L -30 3.5 Z" fill="${o.left === 'N' ? '#dc1e1e' : '#111827'}"/>
-      <circle cx="0" cy="0" r="16" fill="#f3f4f6" stroke="#c8237e" stroke-width="1.2"/>
-      <circle cx="0" cy="0" r="13" fill="none" stroke="#111827" stroke-width="1"/>
-      <path d="M 0 -13 L 3.6 -3.6 L 13 0 L 3.6 3.6 L 0 13 L -3.6 3.6 L -13 0 L -3.6 -3.6 Z" fill="#d1d5db" stroke="#111827" stroke-width="1.2"/>
-      <g transform="rotate(${o.northAngle})">
-        <path d="M 0 -13 L 3.6 -3.6 L 0 0 Z" fill="#dc1e1e" fill-opacity="0.65"/>
-        <path d="M 0 -13 L -3.6 -3.6 L 0 0 Z" fill="#111827" fill-opacity="0.25"/>
+  const headerMarkup = isPortrait
+    ? `<text x="2" y="25" font-family="DM Sans, sans-serif" font-size="12" font-weight="700" fill="#111827">Village</text>
+      <text x="48" y="25" font-family="DM Sans, Noto Nastaliq Urdu, sans-serif" font-size="12" font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">${escXml(page.fields.villageName)}</text>
+      <g transform="translate(178,0)">
+        <text x="0" y="25" font-family="DM Sans, sans-serif" font-size="11.5" font-weight="700" fill="#111827">1st House</text>
+        <g transform="translate(68,20) scale(${22 / 32}) translate(-16,-16)">${renderSymbolSvgBody('start_house')}</g>
+        <path d="M 83 7 L 180 7 L 194 20 L 180 33 L 83 33 Z" fill="#ffffff" stroke="#cbd5e1" stroke-width="1"/>
+        <text x="88" y="24" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="11" font-weight="700" fill="#1129c6">${escXml(page.fields.firstHouseLabel)}</text>
       </g>
-    </g>`;
-    })()}
-    <g transform="translate(${legendPos.x},${legendPos.y})">
-      <rect width="${LEGEND_PANEL_SIZE.width}" height="${LEGEND_PANEL_SIZE.height}" fill="#ffffff" stroke="${TEMPLATE_COLORS.panelBorder}" stroke-width="1.8"/>
-      ${legendMarkup}
-    </g>
-    <g transform="translate(${headerPos.x},${headerPos.y})">
-      <text x="4" y="25" font-family="DM Sans, sans-serif" font-size="13.5" font-weight="700" fill="#111827">Village</text>
+      <g transform="translate(378,0)">
+        <text x="0" y="25" font-family="DM Sans, sans-serif" font-size="11.5" font-weight="700" fill="#111827">End House</text>
+        <g transform="translate(72,20) scale(${22 / 32}) translate(-16,-16)">${renderSymbolSvgBody('end_house')}</g>
+        <rect x="87" y="7" width="105" height="26" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+        <text x="92" y="24" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="11" font-weight="700" fill="#dc1e1e">${escXml(page.fields.endHouseLabel)}</text>
+      </g>
+      <g transform="translate(576,0)">
+        <text x="0" y="25" font-family="DM Sans, sans-serif" font-size="11.5" font-weight="700" fill="#111827">CVS</text>
+        <g transform="translate(42,20) scale(${24 / 32}) translate(-16,-16)">${renderSymbolSvgBody('cvs')}</g>
+        <rect x="58" y="7" width="132" height="26" fill="#ffffff" stroke="#e2e8f0" stroke-width="1"/>
+        <text x="63" y="24" font-family="DM Sans, Noto Sans Arabic, sans-serif" font-size="11" font-weight="700" fill="${TEMPLATE_COLORS.cvsPurple}">${escXml(page.fields.cvsLabel || '')}</text>
+      </g>
+      ${(() => {
+        const dir = page.fields.direction || 'N';
+        return `<g transform="translate(792,20)">
+          <circle cx="0" cy="0" r="16.5" fill="#24457c" stroke="${TEMPLATE_COLORS.panelBorder}" stroke-width="1.2"/>
+          <circle cx="0" cy="0" r="14" fill="none" stroke="#93c5fd" stroke-width="0.75" stroke-opacity="0.45"/>
+          <path d="M 0 -14 L -4.2 -8.2 L 4.2 -8.2 Z" fill="#ffffff"/>
+          <text x="0" y="8" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="12" font-weight="700" fill="#ffffff">${dir}</text>
+        </g>`;
+      })()}`
+    : `<text x="4" y="25" font-family="DM Sans, sans-serif" font-size="13.5" font-weight="700" fill="#111827">Village</text>
       <text x="56" y="25" font-family="DM Sans, Noto Nastaliq Urdu, sans-serif" font-size="13.5" font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">${escXml(page.fields.villageName)}</text>
       <g transform="translate(222,0)">
         <text x="0" y="25" font-family="DM Sans, sans-serif" font-size="13" font-weight="700" fill="#111827">1st House</text>
@@ -860,18 +886,65 @@ function renderTemplateSvg(page: MapPage): string {
           <path d="M 0 -14 L -4.2 -8.2 L 4.2 -8.2 Z" fill="#ffffff"/>
           <text x="0" y="8" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="12" font-weight="700" fill="#ffffff">${dir}</text>
         </g>`;
-      })()}
+      })()}`;
+
+  return `<g id="master-template">
+    <rect x="0" y="0" width="${layout.width}" height="${layout.height}" fill="#ffffff"/>
+    <rect x="${PAGE_MARGIN}" y="${PAGE_MARGIN}" width="${layout.width - PAGE_MARGIN * 2}" height="${layout.height - PAGE_MARGIN * 2}" fill="none" stroke="${TEMPLATE_COLORS.outerBorder}" stroke-width="2"/>
+    <g transform="translate(${infoPos.x},${infoPos.y})">
+      <rect width="${layout.infoSize.width}" height="${layout.infoSize.height}" fill="#ffffff" stroke="${TEMPLATE_COLORS.panelBorder}" stroke-width="1.8"/>
+      <text x="${layout.infoSize.width / 2}" y="${isPortrait ? 24 : 22}" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="${isPortrait ? 14 : 13.5}" font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">Polio Team Route Map</text>
+      <line x1="0" y1="${infoTitleY}" x2="${layout.infoSize.width}" y2="${infoTitleY}" stroke="${TEMPLATE_COLORS.panelBorder}" stroke-width="0.8" stroke-opacity="0.3"/>
+      ${rowsMarkup}
+    </g>
+    ${(() => {
+      const o = getCompassOrientation(page.fields.direction || 'N');
+      return `<g transform="translate(${compassPos.x},${compassPos.y}) scale(${compassScale})">
+      <text x="0" y="-44" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="${o.top === 'N' ? '#dc1e1e' : '#111827'}">${o.top}</text>
+      <text x="0" y="56" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="${o.bottom === 'N' ? '#dc1e1e' : '#111827'}">${o.bottom}</text>
+      <text x="51" y="6" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="${o.right === 'N' ? '#dc1e1e' : '#111827'}">${o.right}</text>
+      <text x="-53" y="6" text-anchor="middle" font-family="DM Sans, sans-serif" font-size="16" font-weight="700" fill="${o.left === 'N' ? '#dc1e1e' : '#111827'}">${o.left}</text>
+      <line x1="0" y1="-34" x2="0" y2="34" stroke="#111827" stroke-width="1.6"/>
+      <line x1="-34" y1="0" x2="34" y2="0" stroke="#111827" stroke-width="1.6"/>
+      <path d="M 0 -38 L -3.5 -30 L 3.5 -30 Z" fill="${o.top === 'N' ? '#dc1e1e' : '#111827'}"/>
+      <path d="M 0 38 L -3.5 30 L 3.5 30 Z" fill="${o.bottom === 'N' ? '#dc1e1e' : '#111827'}"/>
+      <path d="M 38 0 L 30 -3.5 L 30 3.5 Z" fill="${o.right === 'N' ? '#dc1e1e' : '#111827'}"/>
+      <path d="M -38 0 L -30 -3.5 L -30 3.5 Z" fill="${o.left === 'N' ? '#dc1e1e' : '#111827'}"/>
+      <circle cx="0" cy="0" r="16" fill="#f3f4f6" stroke="#c8237e" stroke-width="1.2"/>
+      <circle cx="0" cy="0" r="13" fill="none" stroke="#111827" stroke-width="1"/>
+      <path d="M 0 -13 L 3.6 -3.6 L 13 0 L 3.6 3.6 L 0 13 L -3.6 3.6 L -13 0 L -3.6 -3.6 Z" fill="#d1d5db" stroke="#111827" stroke-width="1.2"/>
+      <g transform="rotate(${o.northAngle})">
+        <path d="M 0 -13 L 3.6 -3.6 L 0 0 Z" fill="#dc1e1e" fill-opacity="0.65"/>
+        <path d="M 0 -13 L -3.6 -3.6 L 0 0 Z" fill="#111827" fill-opacity="0.25"/>
+      </g>
+    </g>`;
+    })()}
+    <g transform="translate(${legendPos.x},${legendPos.y})">
+      <rect width="${layout.legendSize.width}" height="${layout.legendSize.height}" fill="#ffffff" stroke="${TEMPLATE_COLORS.panelBorder}" stroke-width="1.8"/>
+      ${isPortrait ? `<line x1="${legendColWidth}" y1="8" x2="${legendColWidth}" y2="${layout.legendSize.height - 8}" stroke="${TEMPLATE_COLORS.panelBorder}" stroke-width="0.8" stroke-opacity="0.22"/>` : ''}
+      ${legendMarkup}
+    </g>
+    <g transform="translate(${headerPos.x},${headerPos.y})">
+      ${headerMarkup}
     </g>
   </g>`;
 }
 
 /**
- * Exports a RouteMap Maker page as a 100% pure-vector SVG 1.1 A4 Landscape file
+ * Exports a RouteMap Maker page as a 100% pure-vector SVG 1.1 A4 file
  * compatible with ConceptDraw / CorelDRAW / Illustrator / Inkscape,
  * with embedded lossless JSON metadata for perfect round-trip re-import.
  */
-export function exportPageToSvg(page: MapPage): string {
+export function exportPageToSvg(page: MapPage, showSettlementCounts = false): string {
+  const layout = getPageLayout(getPageOrientation(page));
   const order = getPageLayerOrder(page);
+  const settlementCountMap = new Map<string, number>();
+  if (showSettlementCounts) {
+    const summary = computeSettlementCounts(page);
+    for (const entry of summary.entries) {
+      settlementCountMap.set(entry.settlement.id, entry.count);
+    }
+  }
 
   const layerGroupsMarkup = order
     .map((groupId: LayerGroupId) => {
@@ -886,7 +959,9 @@ export function exportPageToSvg(page: MapPage): string {
           return aPoly - bPoly;
         });
       }
-      const children = items.map((o) => renderObjectSvg(o)).join('\n');
+      const children = items
+        .map((o) => renderObjectSvg(o, page.objects, settlementCountMap))
+        .join('\n');
       return `<g id="layer-${groupId}" data-layer="${groupId}" data-label="${escXml(label)}">\n${children}\n</g>`;
     })
     .filter(Boolean)
@@ -896,7 +971,7 @@ export function exportPageToSvg(page: MapPage): string {
   const safeJson = JSON.stringify(exportPageMeta).replace(/\]\]>/g, ']]]]><![CDATA[>');
 
   return `<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="297mm" height="210mm" viewBox="0 0 ${PAGE_WIDTH} ${PAGE_HEIGHT}">
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="${layout.mmWidth}mm" height="${layout.mmHeight}mm" viewBox="0 0 ${layout.width} ${layout.height}">
   <title>${escXml(page.fields.villageName || page.name)} — RouteMap Maker</title>
   <metadata id="${METADATA_ID}"><![CDATA[${safeJson}]]></metadata>
   ${renderTemplateSvg(page)}

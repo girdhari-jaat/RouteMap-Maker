@@ -5,7 +5,9 @@ import {
   LINE_PRESETS,
   MAP_SWATCHES,
   SYMBOL_LIBRARY,
+  getPageLayout,
   getPageLegendItems,
+  getPageOrientation,
 } from '../constants/template';
 import {
   DEFAULT_LAYER_ORDER,
@@ -27,6 +29,7 @@ import {
   LineSettings,
   MapObject,
   MapPage,
+  PageOrientation,
   RouteMapProject,
   ShapeKind,
   ShapeSettings,
@@ -37,7 +40,9 @@ import {
   ToolMode,
   TraceImage,
 } from '../types/map';
+import { createDemoPage1 } from '../utils/demoMap';
 import { generateId } from '../utils/id';
+import { snapPointToNearestStreet } from '../utils/mapTools';
 import {
   footprintPairKey,
   isSmartFootprintEnabled,
@@ -48,10 +53,15 @@ import { loadProjectFromDb, saveProjectToDb } from '../utils/storage';
 
 const MAX_HISTORY = 60;
 
-function createBlankPage(dayIndex = 1, name?: string): MapPage {
+function createBlankPage(
+  dayIndex = 1,
+  name?: string,
+  orientation: PageOrientation = 'landscape'
+): MapPage {
   return {
     id: generateId('page'),
     name: name || `Page-${dayIndex}`,
+    orientation,
     fields: {
       ...DEFAULT_TEMPLATE_FIELDS,
       dayNo: String(dayIndex),
@@ -69,6 +79,177 @@ function createBlankPage(dayIndex = 1, name?: string): MapPage {
   };
 }
 
+function getObjectBounds(obj: MapObject): {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+} {
+  if (obj.type === 'line') {
+    let minX = Infinity;
+    let minY = Infinity;
+    let maxX = -Infinity;
+    let maxY = -Infinity;
+    for (let i = 0; i < obj.points.length; i += 2) {
+      const px = obj.x + obj.points[i] * obj.scaleX;
+      const py = obj.y + obj.points[i + 1] * obj.scaleY;
+      if (px < minX) minX = px;
+      if (py < minY) minY = py;
+      if (px > maxX) maxX = px;
+      if (py > maxY) maxY = py;
+    }
+    const pad = Math.max(4, obj.strokeWidth / 2);
+    if (!Number.isFinite(minX)) {
+      return { minX: obj.x - pad, minY: obj.y - pad, maxX: obj.x + pad, maxY: obj.y + pad };
+    }
+    return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+  }
+  if (obj.type === 'shape') {
+    if ((obj.shapeKind === 'polygon' || obj.shapeKind === 'freehand') && obj.points && obj.points.length >= 2) {
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (let i = 0; i < obj.points.length; i += 2) {
+        const px = obj.x + obj.points[i] * obj.scaleX;
+        const py = obj.y + obj.points[i + 1] * obj.scaleY;
+        if (px < minX) minX = px;
+        if (py < minY) minY = py;
+        if (px > maxX) maxX = px;
+        if (py > maxY) maxY = py;
+      }
+      const pad = Math.max(4, obj.strokeWidth / 2);
+      if (Number.isFinite(minX)) {
+        return { minX: minX - pad, minY: minY - pad, maxX: maxX + pad, maxY: maxY + pad };
+      }
+    }
+    const w = Math.abs(obj.width * obj.scaleX);
+    const h = Math.abs(obj.height * obj.scaleY);
+    if (obj.shapeKind === 'circle' || obj.shapeKind === 'ellipse') {
+      return { minX: obj.x - w / 2, minY: obj.y - h / 2, maxX: obj.x + w / 2, maxY: obj.y + h / 2 };
+    }
+    return { minX: obj.x, minY: obj.y, maxX: obj.x + w, maxY: obj.y + h };
+  }
+  if (obj.type === 'house' || obj.type === 'symbol') {
+    const half = (obj.size * Math.max(Math.abs(obj.scaleX), Math.abs(obj.scaleY))) / 2;
+    return { minX: obj.x - half, minY: obj.y - half, maxX: obj.x + half, maxY: obj.y + half };
+  }
+  // text
+  const w = Math.max(40, obj.width * Math.abs(obj.scaleX));
+  const h = Math.max(18, obj.fontSize * 1.4 * Math.abs(obj.scaleY));
+  return { minX: obj.x, minY: obj.y, maxX: obj.x + w, maxY: obj.y + h };
+}
+
+function fitObjectsIntoDrawArea(
+  objects: MapObject[],
+  oldDraw: { x: number; y: number; width: number; height: number },
+  newDraw: { x: number; y: number; width: number; height: number }
+): MapObject[] {
+  if (objects.length === 0) return objects;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const obj of objects) {
+    const b = getObjectBounds(obj);
+    if (b.minX < minX) minX = b.minX;
+    if (b.minY < minY) minY = b.minY;
+    if (b.maxX > maxX) maxX = b.maxX;
+    if (b.maxY > maxY) maxY = b.maxY;
+  }
+  if (!Number.isFinite(minX)) return objects;
+
+  const contentW = Math.max(1, maxX - minX);
+  const contentH = Math.max(1, maxY - minY);
+  const pad = 24;
+  const availW = Math.max(100, newDraw.width - pad * 2);
+  const availH = Math.max(100, newDraw.height - pad * 2);
+  const scale = Math.min(1, availW / contentW, availH / contentH);
+
+  const srcCx = (minX + maxX) / 2;
+  const srcCy = (minY + maxY) / 2;
+  // Preserve relative offset if content fits easily, otherwise center cleanly in new draw area
+  const dstCx =
+    scale < 0.999
+      ? newDraw.x + newDraw.width / 2
+      : Math.max(
+          newDraw.x + pad + (contentW * scale) / 2,
+          Math.min(
+            newDraw.x + newDraw.width - pad - (contentW * scale) / 2,
+            srcCx - oldDraw.x + newDraw.x + (newDraw.width - oldDraw.width) / 2
+          )
+        );
+  const dstCy =
+    scale < 0.999
+      ? newDraw.y + newDraw.height / 2
+      : Math.max(
+          newDraw.y + pad + (contentH * scale) / 2,
+          Math.min(
+            newDraw.y + newDraw.height - pad - (contentH * scale) / 2,
+            srcCy - oldDraw.y + newDraw.y + (newDraw.height - oldDraw.height) / 2
+          )
+        );
+
+  const mapX = (x: number) => dstCx + (x - srcCx) * scale;
+  const mapY = (y: number) => dstCy + (y - srcCy) * scale;
+  const scaled = scale < 0.999;
+
+  return objects.map((obj) => {
+    const nx = mapX(obj.x);
+    const ny = mapY(obj.y);
+    if (obj.type === 'line') {
+      return {
+        ...obj,
+        x: nx,
+        y: ny,
+        points: scaled ? obj.points.map((v) => v * scale) : [...obj.points],
+        strokeWidth: scaled ? Math.max(1, obj.strokeWidth * scale) : obj.strokeWidth,
+      };
+    }
+    if (obj.type === 'shape') {
+      return {
+        ...obj,
+        x: nx,
+        y: ny,
+        width: scaled ? obj.width * scale : obj.width,
+        height: scaled ? obj.height * scale : obj.height,
+        points: obj.points
+          ? scaled
+            ? obj.points.map((v) => v * scale)
+            : [...obj.points]
+          : undefined,
+        strokeWidth: scaled ? Math.max(0.8, obj.strokeWidth * scale) : obj.strokeWidth,
+      };
+    }
+    if (obj.type === 'house') {
+      return {
+        ...obj,
+        x: nx,
+        y: ny,
+        size: scaled ? Math.max(16, obj.size * scale) : obj.size,
+        numberFontSize: scaled ? Math.max(8, obj.numberFontSize * scale) : obj.numberFontSize,
+      };
+    }
+    if (obj.type === 'symbol') {
+      return {
+        ...obj,
+        x: nx,
+        y: ny,
+        size: scaled ? Math.max(14, obj.size * scale) : obj.size,
+        labelFontSize:
+          scaled && obj.labelFontSize ? Math.max(8, obj.labelFontSize * scale) : obj.labelFontSize,
+      };
+    }
+    return {
+      ...obj,
+      x: nx,
+      y: ny,
+      width: scaled ? obj.width * scale : obj.width,
+      fontSize: scaled ? Math.max(8, obj.fontSize * scale) : obj.fontSize,
+    };
+  });
+}
+
 const SHARED_TEMPLATE_FIELDS = new Set<keyof TemplateFields>([
   'uc',
   'villageName',
@@ -77,9 +258,23 @@ const SHARED_TEMPLATE_FIELDS = new Set<keyof TemplateFields>([
   'teamNo',
 ]);
 
-function createInitialProject(): RouteMapProject {
+function createBlankProject(): RouteMapProject {
   const page1 = createBlankPage(1, 'Page-1');
-  const page2 = createBlankPage(2, 'Page-2');
+  const page2 = createBlankPage(2, 'Page-2', 'portrait');
+  const page3 = createBlankPage(3, 'Page-3');
+  return {
+    id: generateId('proj'),
+    version: 1,
+    title: 'Polio Route Map',
+    updatedAt: Date.now(),
+    pages: [page1, page2, page3],
+    activePageId: page1.id,
+  };
+}
+
+function createInitialProject(): RouteMapProject {
+  const page1 = createDemoPage1();
+  const page2 = createBlankPage(2, 'Page-2', 'portrait');
   const page3 = createBlankPage(3, 'Page-3');
   return {
     id: generateId('proj'),
@@ -216,7 +411,11 @@ interface EditorState {
   panY: number;
   showGrid: boolean;
   snapToGrid: boolean;
+  snapToStreet: boolean;
+  groupSelectMode: boolean;
+  showSettlementCountsOnMap: boolean;
   templateUnlocked: boolean;
+  resizeHandlesEnabled: boolean;
   activeSidebarTab: 'tools' | 'layers' | null;
 
   // History per page
@@ -250,7 +449,12 @@ interface EditorState {
   setPan: (x: number, y: number) => void;
   toggleGrid: () => void;
   toggleSnapToGrid: () => void;
+  toggleSnapToStreet: () => void;
+  toggleGroupSelectMode: () => void;
+  toggleShowSettlementCountsOnMap: () => void;
   toggleTemplateUnlocked: () => void;
+  toggleResizeHandles: () => void;
+  setResizeHandlesEnabled: (enabled: boolean) => void;
   setActiveSidebarTab: (tab: 'tools' | 'layers' | null) => void;
 
   // History helpers
@@ -260,7 +464,8 @@ interface EditorState {
 
   // Page management
   setActivePage: (pageId: string) => void;
-  addPage: () => void;
+  addPage: (orientation?: PageOrientation) => void;
+  setPageOrientation: (pageId: string, orientation: PageOrientation) => void;
   renamePage: (pageId: string, name: string) => void;
   duplicatePage: (pageId: string) => void;
   deletePage: (pageId: string) => void;
@@ -297,6 +502,7 @@ interface EditorState {
   ) => void;
   setHouseStatus: (id: string, status: HouseStatus) => void;
   renumberAllHouses: () => void;
+  reverseRoute: (pageId?: string) => void;
   deleteSelected: () => void;
   deleteById: (id: string) => void;
   eraseObjectById: (id: string, recordHistory?: boolean) => boolean;
@@ -389,7 +595,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   panY: 0,
   showGrid: true,
   snapToGrid: false,
+  snapToStreet: false,
+  groupSelectMode: false,
+  showSettlementCountsOnMap: false,
   templateUnlocked: false,
+  resizeHandlesEnabled: false,
   activeSidebarTab: 'tools',
 
   history: {},
@@ -444,6 +654,8 @@ export const useEditorStore = create<EditorState>((set, get) => ({
           : {}),
         toolMode: mode,
         editingTextId: null,
+        resizeHandlesEnabled: mode === 'SELECT' ? s.resizeHandlesEnabled : false,
+        groupSelectMode: mode === 'SELECT' ? s.groupSelectMode : false,
         contextMenu: { visible: false, screenX: 0, screenY: 0, targetId: null },
       };
     });
@@ -574,7 +786,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     scheduleSave(get);
   },
 
-  setSelectedIds: (ids) => set({ selectedIds: ids }),
+  setSelectedIds: (ids) =>
+    set((s) => ({
+      selectedIds: ids,
+      resizeHandlesEnabled: ids.length === 0 ? false : s.resizeHandlesEnabled,
+    })),
   setEditingTextId: (id) => set({ editingTextId: id }),
   setEditingTemplateField: (edit) => set({ editingTemplateField: edit }),
   setEditingLegendSlot: (slotIndex) => set({ editingLegendSlot: slotIndex }),
@@ -586,11 +802,33 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   setPan: (panX, panY) => set({ panX, panY }),
   toggleGrid: () => set((s) => ({ showGrid: !s.showGrid })),
   toggleSnapToGrid: () => set((s) => ({ snapToGrid: !s.snapToGrid })),
+  toggleSnapToStreet: () =>
+    set((s) => {
+      const next = !s.snapToStreet;
+      get().showToast(next ? 'Snap to Street ON' : 'Snap to Street OFF');
+      return { snapToStreet: next };
+    }),
+  toggleGroupSelectMode: () =>
+    set((s) => {
+      const next = !s.groupSelectMode;
+      get().showToast(next ? 'Group Select ON · Tap items to pick multiple' : 'Group Select OFF');
+      return {
+        groupSelectMode: next,
+        toolMode: next ? 'SELECT' : s.toolMode,
+      };
+    }),
+  toggleShowSettlementCountsOnMap: () =>
+    set((s) => ({ showSettlementCountsOnMap: !s.showSettlementCountsOnMap })),
   toggleTemplateUnlocked: () =>
     set((s) => ({
       templateUnlocked: !s.templateUnlocked,
       editingLegendSlot: s.templateUnlocked ? null : s.editingLegendSlot,
     })),
+  toggleResizeHandles: () =>
+    set((s) => ({
+      resizeHandlesEnabled: !s.resizeHandlesEnabled,
+    })),
+  setResizeHandlesEnabled: (enabled) => set({ resizeHandlesEnabled: enabled }),
   setActiveSidebarTab: (tab) => set({ activeSidebarTab: tab }),
 
   pushHistorySnapshot: (pageId) => {
@@ -695,13 +933,13 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     scheduleSave(get);
   },
 
-  addPage: () => {
+  addPage: (orientation = 'landscape') => {
     const state = get();
     const nextNum = state.project.pages.length + 1;
     const basePage =
       state.project.pages.find((p) => p.id === state.project.activePageId) ||
       state.project.pages[0];
-    const newPage = createBlankPage(nextNum, `Page-${nextNum}`);
+    const newPage = createBlankPage(nextNum, `Page-${nextNum}`, orientation);
     if (basePage) {
       newPage.fields = {
         ...newPage.fields,
@@ -728,7 +966,71 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       editingLegendSlot: null,
     });
     scheduleSave(get);
-    get().showToast(`Created ${newPage.name}`);
+    get().showToast(
+      `Created ${newPage.name} (${orientation === 'portrait' ? 'Portrait' : 'Landscape'})`
+    );
+  },
+
+  setPageOrientation: (pageId, orientation) => {
+    const state = get();
+    const target = state.project.pages.find((p) => p.id === pageId);
+    if (!target) return;
+    const prevOrient = getPageOrientation(target);
+    if (prevOrient === orientation) return;
+
+    state.pushHistorySnapshot(pageId);
+    const oldLayout = getPageLayout(prevOrient);
+    const newLayout = getPageLayout(orientation);
+    const fittedObjects = fitObjectsIntoDrawArea(
+      target.objects,
+      oldLayout.drawArea,
+      newLayout.drawArea
+    );
+    const nextTrace = target.traceImage
+      ? {
+          ...target.traceImage,
+          x:
+            newLayout.drawArea.x +
+            newLayout.drawArea.width / 2 +
+            (target.traceImage.x - (oldLayout.drawArea.x + oldLayout.drawArea.width / 2)),
+          y:
+            newLayout.drawArea.y +
+            newLayout.drawArea.height / 2 +
+            (target.traceImage.y - (oldLayout.drawArea.y + oldLayout.drawArea.height / 2)),
+        }
+      : undefined;
+
+    const updatedBase: MapPage = {
+      ...target,
+      orientation,
+      templateOffsets: undefined,
+      objects: fittedObjects,
+      traceImage: nextTrace,
+    };
+    const nextPage: MapPage = isSmartFootprintEnabled(updatedBase)
+      ? (() => {
+          const reconciled = reconcileSmartFootprints(updatedBase);
+          return {
+            ...updatedBase,
+            objects: reconciled.objects,
+            suppressedFootprints: reconciled.suppressedFootprints,
+          };
+        })()
+      : updatedBase;
+
+    set({
+      project: {
+        ...state.project,
+        pages: state.project.pages.map((p) => (p.id === pageId ? nextPage : p)),
+        updatedAt: Date.now(),
+      },
+      selectedIds: [],
+      editingTemplateField: null,
+    });
+    scheduleSave(get);
+    get().showToast(
+      `${target.name}: A4 ${orientation === 'portrait' ? 'Portrait' : 'Landscape'}`
+    );
   },
 
   renamePage: (pageId, name) => {
@@ -750,6 +1052,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     const copy: MapPage = {
       id: generateId('page'),
       name: `${src.name} Copy`,
+      orientation: getPageOrientation(src),
       fields: { ...src.fields },
       houseSettings: { ...src.houseSettings },
       objects: cloneObjects(src.objects).map((o) => ({ ...o, id: generateId(o.type) })),
@@ -795,7 +1098,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   },
 
   createNewProject: () => {
-    const proj = createInitialProject();
+    const proj = createBlankProject();
     set({
       project: proj,
       history: {},
@@ -805,7 +1108,7 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       editingLegendSlot: null,
     });
     scheduleSave(get);
-    get().showToast('New project created');
+    get().showToast('New blank project created');
   },
 
   importProject: (project) => {
@@ -938,13 +1241,16 @@ export const useEditorStore = create<EditorState>((set, get) => ({
   addHouseAt: (x, y) => {
     const state = get();
     const page = getActivePage(state.project);
+    const snapped = state.snapToStreet
+      ? snapPointToNearestStreet(x, y, page.houseSettings.size, page.objects)
+      : { x, y, snapped: false };
     state.pushHistorySnapshot(page.id);
     const num = computeNextHouseNumber(page);
     const house: HouseObject = {
       id: generateId('house'),
       type: 'house',
-      x,
-      y,
+      x: snapped.x,
+      y: snapped.y,
       rotation: 0,
       scaleX: 1,
       scaleY: 1,
@@ -1203,6 +1509,68 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     }));
     scheduleSave(get);
     get().showToast(`Renumbered ${sorted.length} houses (${page.houseSettings.startNumber}–${current - 1})`);
+  },
+
+  reverseRoute: (pageId) => {
+    const state = get();
+    const pid = pageId || state.project.activePageId;
+    const page = state.project.pages.find((p) => p.id === pid);
+    if (!page) return;
+    const houses = page.objects.filter((o): o is HouseObject => o.type === 'house');
+    if (houses.length < 2) {
+      get().showToast('Need at least 2 houses to reverse route');
+      return;
+    }
+
+    state.pushHistorySnapshot(pid);
+    const sorted = [...houses].sort((a, b) => a.houseNumber - b.houseNumber);
+    const nums = sorted.map((h) => h.houseNumber);
+    const reversedMap = new Map<string, number>();
+    for (let i = 0; i < sorted.length; i += 1) {
+      reversedMap.set(sorted[i].id, nums[sorted.length - 1 - i]);
+    }
+
+    const maxNum = Math.max(...nums);
+    set((s) => ({
+      project: {
+        ...s.project,
+        pages: s.project.pages.map((p) => {
+          if (p.id !== pid) return p;
+          const nextObjects = p.objects.map((o) => {
+            if (o.type === 'house' && reversedMap.has(o.id)) {
+              const nextNum = reversedMap.get(o.id)!;
+              const nextStatus: HouseStatus =
+                o.status === 'start'
+                  ? 'end'
+                  : o.status === 'end'
+                    ? 'start'
+                    : o.status;
+              return { ...o, houseNumber: nextNum, status: nextStatus };
+            }
+            return o;
+          });
+          // Drop stale auto smart-footprint arrows before reconciling so arrows flip direction cleanly
+          const strippedObjects = nextObjects.filter((o) => !isSmartFootprintLine(o));
+          const nextPage: MapPage = {
+            ...p,
+            objects: strippedObjects,
+            suppressedFootprints: [],
+            houseSettings: { ...p.houseSettings, nextNumber: maxNum + 1 },
+          };
+          if (isSmartFootprintEnabled(nextPage)) {
+            const reconciled = reconcileSmartFootprints(nextPage);
+            return {
+              ...nextPage,
+              objects: reconciled.objects,
+              suppressedFootprints: reconciled.suppressedFootprints,
+            };
+          }
+          return nextPage;
+        }),
+      },
+    }));
+    scheduleSave(get);
+    get().showToast(`Route reversed (${sorted.length} houses)`);
   },
 
   deleteSelected: () => {

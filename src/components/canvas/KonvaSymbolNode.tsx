@@ -154,7 +154,7 @@ export const KonvaSymbolGraphic: React.FC<KonvaSymbolGraphicProps> = React.memo(
         )}
 
         {kind === 'school' && (
-          <Group>
+          <Group x={16} scaleX={0.9} offsetX={16}>
             <Rect x={3.6} y={14} width={22.4} height={13} fill="#ffffff" stroke="#111827" strokeWidth={1.8} />
             <Line points={[0.8, 15, 14.8, 6.8, 28.8, 15]} stroke="#111827" strokeWidth={2} lineJoin="round" />
             <Text

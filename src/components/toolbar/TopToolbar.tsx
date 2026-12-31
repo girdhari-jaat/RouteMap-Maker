@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeftRight,
+  BoxSelect,
   Copy,
   Download,
   FileDown,
@@ -11,12 +13,14 @@ import {
   ImagePlus,
   Lock,
   Magnet,
+  MapPin,
   Menu,
   MoreHorizontal,
   Pencil,
   Printer,
   Redo2,
   RotateCcw,
+  Route,
   Save,
   Trash2,
   Undo2,
@@ -25,15 +29,17 @@ import {
 } from 'lucide-react';
 import { useEditorStore } from '../../store/useEditorStore';
 import { downloadProjectJson, validateProject } from '../../utils/storage';
-import { downloadSvg, exportPageToSvg, importSvgToPage } from '../../utils/svg';
+import { importSvgToPage } from '../../utils/svg';
 import { PWAInstallButton } from '../common/PWAInstallButton';
 import { TraceImagePanel } from '../common/TraceImagePanel';
 
 interface TopToolbarProps {
   onExportPng: () => void;
   onExportPdf: () => void;
+  onExportSvg: () => void;
   onPrint: () => void;
   onOpenTemplateForm: () => void;
+  onOpenSettlementCounts: () => void;
   onToggleMobileSidebar: () => void;
   isExporting: boolean;
 }
@@ -41,8 +47,10 @@ interface TopToolbarProps {
 export const TopToolbar: React.FC<TopToolbarProps> = ({
   onExportPng,
   onExportPdf,
+  onExportSvg,
   onPrint,
   onOpenTemplateForm,
+  onOpenSettlementCounts,
   onToggleMobileSidebar,
   isExporting,
 }) => {
@@ -60,6 +68,8 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   const zoom = useEditorStore((s) => s.zoom);
   const showGrid = useEditorStore((s) => s.showGrid);
   const snapToGrid = useEditorStore((s) => s.snapToGrid);
+  const snapToStreet = useEditorStore((s) => s.snapToStreet);
+  const groupSelectMode = useEditorStore((s) => s.groupSelectMode);
   const templateUnlocked = useEditorStore((s) => s.templateUnlocked);
   const history = useEditorStore((s) => s.history);
 
@@ -67,8 +77,11 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
   const redo = useEditorStore((s) => s.redo);
   const deleteSelected = useEditorStore((s) => s.deleteSelected);
   const duplicateSelected = useEditorStore((s) => s.duplicateSelected);
+  const reverseRoute = useEditorStore((s) => s.reverseRoute);
   const toggleGrid = useEditorStore((s) => s.toggleGrid);
   const toggleSnapToGrid = useEditorStore((s) => s.toggleSnapToGrid);
+  const toggleSnapToStreet = useEditorStore((s) => s.toggleSnapToStreet);
+  const toggleGroupSelectMode = useEditorStore((s) => s.toggleGroupSelectMode);
   const toggleTemplateUnlocked = useEditorStore((s) => s.toggleTemplateUnlocked);
   const resetTemplateOffsets = useEditorStore((s) => s.resetTemplateOffsets);
   const saveNow = useEditorStore((s) => s.saveNow);
@@ -139,23 +152,18 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
     reader.readAsText(file);
   };
 
-  const handleExportSvg = async () => {
-    const activePage =
-      project.pages.find((p) => p.id === project.activePageId) || project.pages[0];
-    const markup = exportPageToSvg(activePage);
-    const label = activePage.fields.villageName || activePage.name || 'routemap';
-    const res = await downloadSvg(markup, label);
-    showToast(res.message);
+  const handleExportSvg = () => {
+    onExportSvg();
   };
 
   const iconBtn =
-    'flex items-center justify-center min-w-[34px] h-[34px] mobile-portrait:min-w-[30px] mobile-portrait:h-[30px] phone-landscape:min-w-[30px] phone-landscape:h-[30px] rounded-md text-slate-700 hover:bg-slate-100 active:bg-slate-200 disabled:opacity-35 disabled:pointer-events-none transition-colors cursor-pointer shrink-0';
+    'flex items-center justify-center min-w-[34px] h-[34px] mobile-portrait:min-w-[32px] mobile-portrait:h-[32px] phone-landscape:min-w-[32px] phone-landscape:h-[32px] rounded-lg text-slate-700 hover:bg-slate-100 active:bg-slate-200 active:scale-[0.95] disabled:opacity-35 disabled:pointer-events-none transition-all duration-150 cursor-pointer shrink-0';
 
   const activeBtn =
-    'flex items-center justify-center min-w-[34px] h-[34px] mobile-portrait:min-w-[30px] mobile-portrait:h-[30px] phone-landscape:min-w-[30px] phone-landscape:h-[30px] rounded-md bg-blue-50 text-blue-700 border border-blue-200 transition-colors cursor-pointer shrink-0';
+    'flex items-center justify-center min-w-[34px] h-[34px] mobile-portrait:min-w-[32px] mobile-portrait:h-[32px] phone-landscape:min-w-[32px] phone-landscape:h-[32px] rounded-lg bg-blue-50 text-blue-700 ring-1 ring-blue-200/90 active:scale-[0.95] transition-all duration-150 cursor-pointer shrink-0';
 
   return (
-    <header className="min-h-12 phone-landscape:min-h-10 bg-white border-b border-slate-200 pl-[max(0.5rem,var(--safe-left))] pr-[max(0.5rem,var(--safe-right))] pt-[max(0.25rem,var(--safe-top))] pb-1 flex items-center justify-between gap-1.5 mobile-portrait:flex-wrap mobile-portrait:gap-x-1 mobile-portrait:gap-y-1 z-40 shrink-0 no-print">
+    <header className="min-h-12 phone-landscape:min-h-10 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-[0_1px_2px_rgba(15,23,42,0.04)] pl-[max(0.5rem,var(--safe-left))] pr-[max(0.5rem,var(--safe-right))] pt-[max(0.3rem,var(--safe-top))] pb-1.5 flex items-center justify-between gap-1.5 mobile-portrait:flex-wrap mobile-portrait:gap-x-1 mobile-portrait:gap-y-1 z-40 shrink-0 no-print">
       <input
         ref={importInputRef}
         type="file"
@@ -182,22 +190,29 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <Menu className="w-4 h-4" />
         </button>
 
-        <span className="hidden sm:inline-block mobile-portrait:inline-block text-xs sm:text-sm mobile-portrait:text-[11px] font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 px-1 sm:px-1.5 mobile-portrait:px-0.5">
-          RouteMap Maker
-        </span>
+        <div className="hidden sm:flex mobile-portrait:flex items-center gap-1.5 px-1 sm:px-1.5 mobile-portrait:px-0.5 shrink-0">
+          <img
+            src="/icon.svg"
+            alt=""
+            className="w-6 h-6 mobile-portrait:w-5 mobile-portrait:h-5 rounded-md shadow-xs shrink-0"
+          />
+          <span className="text-xs sm:text-sm mobile-portrait:text-[12px] font-bold tracking-tight text-slate-900 whitespace-nowrap">
+            RouteMap Maker
+          </span>
+        </div>
 
         {/* File Dropdown */}
         <div className="relative" ref={fileMenuRef}>
           <button
             onClick={() => setFileMenuOpen((o) => !o)}
-            className="h-[34px] mobile-portrait:h-[28px] phone-landscape:h-[30px] px-2.5 mobile-portrait:px-1.5 rounded-md text-xs mobile-portrait:text-[11px] font-semibold text-slate-700 hover:bg-slate-100 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1"
+            className="h-[34px] mobile-portrait:h-[30px] phone-landscape:h-[30px] px-2.5 mobile-portrait:px-2 rounded-lg text-xs mobile-portrait:text-[11px] font-semibold text-slate-700 hover:bg-slate-100 active:bg-slate-200 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1 transition-colors"
           >
-            <FileText className="w-3.5 h-3.5" />
+            <FileText className="w-3.5 h-3.5 text-slate-500" />
             <span>File</span>
           </button>
 
           {fileMenuOpen && (
-            <div className="absolute left-0 top-10 w-56 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-50 text-xs">
+            <div className="absolute left-0 top-10 w-56 bg-white/98 backdrop-blur-md border border-slate-200/90 rounded-xl shadow-2xl py-1.5 z-50 text-xs animate-sheet-up">
               <button
                 onClick={() => {
                   setFileMenuOpen(false);
@@ -208,42 +223,6 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
                 <FilePlus className="w-3.5 h-3.5 text-slate-500" />
                 New Blank Project
               </button>
-              <button
-                onClick={() => {
-                  setFileMenuOpen(false);
-                  onOpenTemplateForm();
-                }}
-                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
-              >
-                <FileText className="w-3.5 h-3.5 text-slate-500" />
-                Edit Page Info Form
-              </button>
-              <button
-                onClick={() => {
-                  setFileMenuOpen(false);
-                  toggleTemplateUnlocked();
-                }}
-                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
-              >
-                {templateUnlocked ? (
-                  <Lock className="w-3.5 h-3.5 text-amber-600" />
-                ) : (
-                  <Unlock className="w-3.5 h-3.5 text-slate-500" />
-                )}
-                {templateUnlocked ? 'Lock Template' : 'Unlock Template'}
-              </button>
-              {templateUnlocked && (
-                <button
-                  onClick={() => {
-                    setFileMenuOpen(false);
-                    resetTemplateOffsets();
-                  }}
-                  className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
-                  Reset Template Layout
-                </button>
-              )}
               <div className="my-1 border-t border-slate-100" />
               <button
                 onClick={() => {
@@ -468,7 +447,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         <button
           onClick={onExportPng}
           disabled={isExporting}
-          className="hidden md:flex mobile-portrait:flex items-center gap-1 h-[32px] mobile-portrait:h-[28px] px-2.5 mobile-portrait:px-1.5 rounded-md text-xs mobile-portrait:text-[11px] font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
+          className="hidden md:flex mobile-portrait:flex items-center gap-1 h-[32px] mobile-portrait:h-[30px] px-2.5 mobile-portrait:px-2 rounded-lg text-xs mobile-portrait:text-[11px] font-semibold text-slate-700 bg-slate-100/90 hover:bg-slate-200 active:scale-[0.96] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 transition-all duration-150"
           title="Export PNG"
         >
           <ImageIcon className="w-3.5 h-3.5" />
@@ -478,8 +457,8 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         <button
           onClick={onExportPdf}
           disabled={isExporting}
-          className="flex items-center gap-1 h-[32px] mobile-portrait:h-[28px] px-2.5 mobile-portrait:px-2 rounded-md text-xs mobile-portrait:text-[11px] font-semibold text-white bg-blue-700 hover:bg-blue-800 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50"
-          title="Export A4 Landscape PDF"
+          className="flex items-center gap-1 h-[32px] mobile-portrait:h-[30px] px-3 mobile-portrait:px-2.5 rounded-lg text-xs mobile-portrait:text-[11px] font-semibold text-white bg-blue-700 hover:bg-blue-800 active:scale-[0.96] shadow-xs shadow-blue-900/20 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 transition-all duration-150"
+          title="Export A4 PDF"
         >
           <Download className="w-3.5 h-3.5" />
           <span className="mobile-portrait:hidden">{isExporting ? 'Exporting…' : 'PDF'}</span>
@@ -494,8 +473,8 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           <Printer className="w-4 h-4" />
         </button>
 
-        {/* Mobile Overflow Menu */}
-        <div className="relative md:hidden" ref={moreMenuRef}>
+        {/* More (3-dot) Menu */}
+        <div className="relative" ref={moreMenuRef}>
           <button
             onClick={() => setMoreMenuOpen((o) => !o)}
             className={iconBtn}
@@ -505,13 +484,113 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           </button>
 
           {moreMenuOpen && (
-            <div className="absolute right-0 top-10 w-48 bg-white border border-slate-200 rounded-lg shadow-xl py-1 z-50 text-xs">
+            <div className="absolute right-0 top-10 w-56 bg-white/98 backdrop-blur-md border border-slate-200/90 rounded-xl shadow-2xl py-1.5 z-50 text-xs animate-sheet-up">
+              <button
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  reverseRoute();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <ArrowLeftRight className="w-3.5 h-3.5 text-slate-500" />
+                Reverse Route
+              </button>
+              <button
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  toggleSnapToStreet();
+                }}
+                className={`w-full px-3 py-2 flex items-center justify-between gap-2 hover:bg-slate-50 cursor-pointer ${
+                  snapToStreet ? 'text-blue-700 font-semibold' : 'text-slate-700'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <Route className={`w-3.5 h-3.5 ${snapToStreet ? 'text-blue-600' : 'text-slate-500'}`} />
+                  Snap to Street
+                </span>
+                <span
+                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                    snapToStreet ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'
+                  }`}
+                >
+                  {snapToStreet ? 'ON' : 'OFF'}
+                </span>
+              </button>
+              <button
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  toggleGroupSelectMode();
+                }}
+                className={`w-full px-3 py-2 flex items-center justify-between gap-2 hover:bg-slate-50 cursor-pointer ${
+                  groupSelectMode ? 'text-blue-700 font-semibold' : 'text-slate-700'
+                }`}
+              >
+                <span className="flex items-center gap-2.5">
+                  <BoxSelect className={`w-3.5 h-3.5 ${groupSelectMode ? 'text-blue-600' : 'text-slate-500'}`} />
+                  Group Select
+                </span>
+                <span
+                  className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                    groupSelectMode ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'
+                  }`}
+                >
+                  {groupSelectMode ? 'ON' : 'OFF'}
+                </span>
+              </button>
+              <button
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  onOpenSettlementCounts();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <MapPin className="w-3.5 h-3.5 text-slate-500" />
+                Settlement Counts
+              </button>
+              <div className="my-1 border-t border-slate-100" />
+              <button
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  onOpenTemplateForm();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                <FileText className="w-3.5 h-3.5 text-slate-500" />
+                Edit Page Info Form
+              </button>
+              <button
+                onClick={() => {
+                  setMoreMenuOpen(false);
+                  toggleTemplateUnlocked();
+                }}
+                className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+              >
+                {templateUnlocked ? (
+                  <Lock className="w-3.5 h-3.5 text-amber-600" />
+                ) : (
+                  <Unlock className="w-3.5 h-3.5 text-slate-500" />
+                )}
+                {templateUnlocked ? 'Lock Template' : 'Unlock Template'}
+              </button>
+              {templateUnlocked && (
+                <button
+                  onClick={() => {
+                    setMoreMenuOpen(false);
+                    resetTemplateOffsets();
+                  }}
+                  className="w-full px-3 py-2 flex items-center gap-2.5 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                >
+                  <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                  Reset Template Layout
+                </button>
+              )}
+              <div className="my-1 border-t border-slate-100 md:hidden" />
               <button
                 onClick={() => {
                   setMoreMenuOpen(false);
                   toggleGrid();
                 }}
-                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                className="w-full px-3 py-2 flex md:hidden items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
               >
                 <Grid3X3 className="w-3.5 h-3.5" />
                 Grid: {showGrid ? 'ON' : 'OFF'}
@@ -521,7 +600,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
                   setMoreMenuOpen(false);
                   toggleSnapToGrid();
                 }}
-                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                className="w-full px-3 py-2 flex md:hidden items-center gap-2 hover:bg-slate-50 text-slate-700 cursor-pointer"
               >
                 <Magnet className="w-3.5 h-3.5" />
                 Snap: {snapToGrid ? 'ON' : 'OFF'}
@@ -532,7 +611,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
                   duplicateSelected();
                 }}
                 disabled={selectedIds.length === 0}
-                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-slate-700 disabled:opacity-40 cursor-pointer"
+                className="w-full px-3 py-2 flex md:hidden items-center gap-2 hover:bg-slate-50 text-slate-700 disabled:opacity-40 cursor-pointer"
               >
                 <Copy className="w-3.5 h-3.5" />
                 Duplicate
@@ -543,7 +622,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
                   deleteSelected();
                 }}
                 disabled={selectedIds.length === 0}
-                className="w-full px-3 py-2 flex items-center gap-2 hover:bg-slate-50 text-red-600 disabled:opacity-40 cursor-pointer"
+                className="w-full px-3 py-2 flex md:hidden items-center gap-2 hover:bg-slate-50 text-red-600 disabled:opacity-40 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
                 Delete

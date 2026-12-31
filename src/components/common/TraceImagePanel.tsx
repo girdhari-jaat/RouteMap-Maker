@@ -9,7 +9,7 @@ import {
   RotateCw,
   Trash2,
 } from 'lucide-react';
-import { DRAW_AREA } from '../../constants/template';
+import { getPageLayout } from '../../constants/template';
 import { useEditorStore } from '../../store/useEditorStore';
 import { compressTraceImage } from '../../utils/traceImage';
 
@@ -36,7 +36,7 @@ export const TraceImagePanel: React.FC<TraceImagePanelProps> = ({ compact = fals
     if (!file) return;
     setLoading(true);
     try {
-      const compressed = await compressTraceImage(file);
+      const compressed = await compressTraceImage(file, activePage.orientation);
       setTraceImage(compressed);
       showToast('Trace image loaded (hidden on export)');
     } catch {
@@ -47,9 +47,10 @@ export const TraceImagePanel: React.FC<TraceImagePanelProps> = ({ compact = fals
   };
 
   const resetTransform = () => {
+    const drawArea = getPageLayout(activePage.orientation).drawArea;
     updateTraceImage({
-      x: DRAW_AREA.x + DRAW_AREA.width / 2,
-      y: DRAW_AREA.y + DRAW_AREA.height / 2,
+      x: drawArea.x + drawArea.width / 2,
+      y: drawArea.y + drawArea.height / 2,
       scale: 1,
       rotation: 0,
     });

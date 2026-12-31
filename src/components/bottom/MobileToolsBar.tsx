@@ -85,6 +85,9 @@ export const MobileToolsBar: React.FC = () => {
   const activeShapeKind = useEditorStore((s) => s.activeShapeKind);
   const textSettings = useEditorStore((s) => s.textSettings);
   const housePlacementMode = useEditorStore((s) => s.housePlacementMode);
+  const editingTextId = useEditorStore((s) => s.editingTextId);
+  const editingTemplateField = useEditorStore((s) => s.editingTemplateField);
+  const isTyping = editingTextId !== null || editingTemplateField !== null;
 
   const setToolMode = useEditorStore((s) => s.setToolMode);
   const setHousePlacementMode = useEditorStore((s) => s.setHousePlacementMode);
@@ -116,11 +119,15 @@ export const MobileToolsBar: React.FC = () => {
   return (
     <div
       ref={rootRef}
-      className="hidden compact-tools:flex order-2 md:order-none phone-landscape:order-1 flex-col phone-landscape:flex-row shrink-0 z-20 relative no-print bg-white border-t border-slate-200 phone-landscape:border-t-0 phone-landscape:border-r phone-landscape:h-full phone-landscape:pl-[var(--safe-left)] phone-landscape:pb-[var(--safe-bottom)]"
+      className={`${
+        isTyping ? 'hidden' : 'hidden compact-tools:flex'
+      } order-2 md:order-none phone-landscape:order-1 flex-col phone-landscape:flex-row shrink-0 z-20 relative no-print bg-white/95 backdrop-blur-md border-t border-slate-200/80 shadow-[0_-4px_18px_rgba(15,23,42,0.06)] phone-landscape:border-t-0 phone-landscape:border-r phone-landscape:shadow-none phone-landscape:h-full phone-landscape:pl-[var(--safe-left)] phone-landscape:pb-[var(--safe-bottom)]`}
     >
       {/* Quick-picker tray: horizontal strip above bar in portrait, vertical drawer beside side bar in landscape */}
       {trayOpen && toolMode !== 'SELECT' && toolMode !== 'ERASE' && (
-        <div className="border-b border-slate-200 bg-slate-50/95 px-2 py-2 flex items-center gap-2 phone-landscape:absolute phone-landscape:left-full phone-landscape:top-0 phone-landscape:bottom-0 phone-landscape:z-30 phone-landscape:w-[156px] phone-landscape:flex-col phone-landscape:items-stretch phone-landscape:border-b-0 phone-landscape:border-r phone-landscape:shadow-xl">
+        <div className="animate-sheet-up border-b border-slate-200/80 bg-slate-50/95 backdrop-blur-md px-2.5 pt-1.5 pb-2.5 flex flex-col phone-landscape:flex-col gap-1.5 phone-landscape:absolute phone-landscape:left-full phone-landscape:top-0 phone-landscape:bottom-0 phone-landscape:z-30 phone-landscape:w-[162px] phone-landscape:items-stretch phone-landscape:border-b-0 phone-landscape:border-r phone-landscape:shadow-2xl">
+          <div className="w-8 h-1 rounded-full bg-slate-300/90 mx-auto shrink-0 phone-landscape:hidden" />
+          <div className="flex items-center gap-2 phone-landscape:flex-col phone-landscape:items-stretch phone-landscape:flex-1 phone-landscape:min-h-0">
           <div className="flex-1 min-w-0 min-h-0 overflow-x-auto phone-landscape:overflow-x-hidden phone-landscape:overflow-y-auto editor-scroll flex items-center phone-landscape:flex-col phone-landscape:items-stretch gap-1.5">
             {toolMode === 'LINE' && (
               <div className="grid grid-rows-2 grid-flow-col auto-cols-[minmax(52px,auto)] gap-1 phone-landscape:grid-cols-2 phone-landscape:grid-rows-none phone-landscape:grid-flow-row phone-landscape:auto-cols-auto phone-landscape:w-full phone-landscape:gap-1.5">
@@ -413,44 +420,51 @@ export const MobileToolsBar: React.FC = () => {
           <button
             type="button"
             onClick={() => setTrayOpen(false)}
-            className="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 hover:bg-slate-200 shrink-0 cursor-pointer phone-landscape:order-first phone-landscape:self-end"
+            className="w-7 h-7 rounded-full flex items-center justify-center text-slate-500 bg-white border border-slate-200/80 hover:bg-slate-100 active:scale-95 shrink-0 cursor-pointer phone-landscape:order-first phone-landscape:self-end transition-all"
             aria-label="Close options"
           >
-            <X className="w-4 h-4" />
+            <X className="w-3.5 h-3.5" />
           </button>
+          </div>
         </div>
       )}
 
       {/* Primary 7-Tool Bar: Horizontal Grid at Bottom (Portrait) / Vertical Strip on Left Side (Landscape) */}
       <nav
         aria-label="Map tools"
-        className="grid grid-cols-7 h-[54px] phone-landscape:flex phone-landscape:flex-col phone-landscape:w-[54px] phone-landscape:h-full phone-landscape:overflow-y-auto phone-landscape:editor-scroll bg-white"
+        className="grid grid-cols-7 h-[60px] px-1 phone-landscape:px-0 phone-landscape:flex phone-landscape:flex-col phone-landscape:w-[56px] phone-landscape:h-full phone-landscape:overflow-y-auto phone-landscape:editor-scroll bg-transparent"
       >
         {TOOL_TABS.map((tab) => {
           const active = toolMode === tab.mode;
           const isErase = tab.mode === 'ERASE';
+          const isHouse = tab.mode === 'HOUSE';
+          const activeText = isErase
+            ? 'text-red-700'
+            : isHouse
+              ? 'text-emerald-700'
+              : 'text-blue-700';
+          const activeIconBg = isErase
+            ? 'bg-red-100/90'
+            : isHouse
+              ? 'bg-emerald-100/90'
+              : 'bg-blue-100/90';
           return (
             <button
               key={tab.mode}
               type="button"
               onClick={() => handleTabClick(tab.mode)}
-              className={`relative flex flex-col items-center justify-center gap-0.5 phone-landscape:py-2 phone-landscape:min-h-[46px] phone-landscape:w-full phone-landscape:shrink-0 transition-colors cursor-pointer select-none ${
-                active
-                  ? isErase
-                    ? 'text-red-700 bg-red-50/80'
-                    : 'text-blue-700 bg-blue-50/70'
-                  : 'text-slate-600 active:bg-slate-100'
+              className={`relative flex flex-col items-center justify-center gap-0.5 phone-landscape:py-2 phone-landscape:min-h-[48px] phone-landscape:w-full phone-landscape:shrink-0 transition-all duration-150 cursor-pointer select-none active:scale-[0.94] ${
+                active ? activeText : 'text-slate-600'
               }`}
             >
-              {active && (
-                <span
-                  className={`absolute top-0 left-1.5 right-1.5 h-0.5 rounded-b phone-landscape:top-1.5 phone-landscape:bottom-1.5 phone-landscape:left-0 phone-landscape:right-auto phone-landscape:w-[3px] phone-landscape:h-auto phone-landscape:rounded-b-none phone-landscape:rounded-r ${
-                    isErase ? 'bg-red-600' : 'bg-blue-700'
-                  }`}
-                />
-              )}
-              {tab.icon}
-              <span className="text-[9.5px] font-semibold leading-none">
+              <span
+                className={`flex items-center justify-center w-10 h-7 rounded-full transition-colors duration-150 ${
+                  active ? activeIconBg : 'bg-transparent'
+                }`}
+              >
+                {tab.icon}
+              </span>
+              <span className="text-[9.5px] font-semibold leading-none tracking-tight">
                 {tab.label}
               </span>
             </button>

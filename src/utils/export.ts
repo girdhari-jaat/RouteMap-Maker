@@ -1,4 +1,5 @@
 import { jsPDF } from 'jspdf';
+import { getPageLayout, getPageOrientation } from '../constants/template';
 import { MapPage, RouteMapProject } from '../types/map';
 import { saveFileUniversal, SaveFileResult, sanitizeFilename } from './nativeSave';
 
@@ -31,8 +32,9 @@ export async function exportProjectToPdf(
   renderPage: (page: MapPage, pixelRatio: number) => Promise<string | null>
 ): Promise<SaveFileResult> {
   await waitForFonts();
+  const firstOrient = getPageOrientation(project.pages[0]);
   const pdf = new jsPDF({
-    orientation: 'landscape',
+    orientation: firstOrient,
     unit: 'mm',
     format: 'a4',
     compress: true,
@@ -41,12 +43,13 @@ export async function exportProjectToPdf(
   let added = 0;
   for (let i = 0; i < project.pages.length; i++) {
     const page = project.pages[i];
+    const layout = getPageLayout(getPageOrientation(page));
     const dataUrl = await renderPage(page, 2.2);
     if (!dataUrl) continue;
     if (added > 0) {
-      pdf.addPage('a4', 'landscape');
+      pdf.addPage('a4', layout.orientation);
     }
-    pdf.addImage(dataUrl, 'PNG', 0, 0, 297, 210, undefined, 'FAST');
+    pdf.addImage(dataUrl, 'PNG', 0, 0, layout.mmWidth, layout.mmHeight, undefined, 'FAST');
     added += 1;
   }
 

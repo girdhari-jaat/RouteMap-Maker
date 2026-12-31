@@ -261,9 +261,12 @@ export interface LegendItem {
   symbolKind?: SymbolKind;
 }
 
+export type PageOrientation = 'landscape' | 'portrait';
+
 export interface MapPage {
   id: string;
   name: string;
+  orientation?: PageOrientation;
   fields: TemplateFields;
   houseSettings: HouseSettings;
   objects: MapObject[];

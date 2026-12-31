@@ -42,6 +42,8 @@ interface MapObjectNodeProps {
   onContextMenu: (obj: MapObject, clientX: number, clientY: number) => void;
   onVertexDrag: (id: string, vertexIndex: number, x: number, y: number, commit: boolean) => void;
   onDeleteFootprint?: (obj: LineObject) => void;
+  flipLabelAbove?: boolean;
+  settlementCountLabel?: string;
 }
 
 export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
@@ -60,6 +62,8 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
     onContextMenu,
     onVertexDrag,
     onDeleteFootprint,
+    flipLabelAbove = false,
+    settlementCountLabel,
   }) => {
     const longPressTimer = useRef<number | null>(null);
     const touchStartPos = useRef<{ x: number; y: number } | null>(null);
@@ -329,10 +333,19 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
     if (obj.type === 'symbol') {
       const s = obj as SymbolObject;
       const half = s.size / 2;
-      const hasLabel = s.label && s.label.trim().length > 0;
+      const baseLabel = (s.label || '').trim();
+      const displayLabel =
+        settlementCountLabel && s.symbolKind === 'settlement'
+          ? baseLabel
+            ? `${baseLabel} (${settlementCountLabel})`
+            : `(${settlementCountLabel})`
+          : baseLabel;
+      const hasLabel = displayLabel.length > 0;
       const isUrdu =
         s.labelDirection === 'rtl' ||
-        (hasLabel && /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(s.label!));
+        (hasLabel && /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(displayLabel));
+      const labelFontSize = s.labelFontSize || 11;
+      const labelY = flipLabelAbove ? -half - labelFontSize - 6 : half + 2;
 
       return (
         <Group {...commonProps}>
@@ -362,11 +375,11 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
           />
           {hasLabel && s.symbolKind !== 'transit_point' && s.symbolKind !== 'aic_point' && (
             <Text
-              x={-65}
-              y={half + 2}
-              width={130}
-              text={s.label!}
-              fontSize={s.labelFontSize || 11}
+              x={-68}
+              y={labelY}
+              width={136}
+              text={displayLabel}
+              fontSize={labelFontSize}
               fontStyle="bold"
               fontFamily={
                 isUrdu
@@ -551,6 +564,18 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
               strokeWidth={sh.strokeWidth}
               cornerRadius={2}
             />
+            {isSelected && (
+              <Rect
+                x={-3}
+                y={-3}
+                width={sh.width + 6}
+                height={sh.height + 6}
+                stroke="#1d4ed8"
+                strokeWidth={1.3}
+                dash={[4, 3]}
+                listening={false}
+              />
+            )}
           </Group>
         );
       }
@@ -566,6 +591,17 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
               stroke={sh.stroke}
               strokeWidth={sh.strokeWidth}
             />
+            {isSelected && (
+              <Circle
+                x={r}
+                y={r}
+                radius={r + 3}
+                stroke="#1d4ed8"
+                strokeWidth={1.3}
+                dash={[4, 3]}
+                listening={false}
+              />
+            )}
           </Group>
         );
       }
@@ -581,6 +617,18 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
               stroke={sh.stroke}
               strokeWidth={sh.strokeWidth}
             />
+            {isSelected && (
+              <Ellipse
+                x={sh.width / 2}
+                y={sh.height / 2}
+                radiusX={Math.max(4, sh.width / 2) + 3}
+                radiusY={Math.max(4, sh.height / 2) + 3}
+                stroke="#1d4ed8"
+                strokeWidth={1.3}
+                dash={[4, 3]}
+                listening={false}
+              />
+            )}
           </Group>
         );
       }
@@ -598,6 +646,19 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
               tension={sh.shapeKind === 'polygon' ? 0.3 : 0.25}
               hitStrokeWidth={12}
             />
+            {isSelected && (
+              <Line
+                points={sh.points}
+                stroke="#1d4ed8"
+                strokeWidth={1.3}
+                closed={sh.closed}
+                dash={[4, 3]}
+                lineCap="round"
+                lineJoin="round"
+                tension={sh.shapeKind === 'polygon' ? 0.3 : 0.25}
+                listening={false}
+              />
+            )}
           </Group>
         );
       }

@@ -1,5 +1,5 @@
-import { DRAW_AREA } from '../constants/template';
-import { TraceImage } from '../types/map';
+import { getPageLayout } from '../constants/template';
+import { PageOrientation, TraceImage } from '../types/map';
 
 const MAX_TRACE_DIMENSION = 1600;
 const TRACE_JPEG_QUALITY = 0.8;
@@ -8,7 +8,11 @@ const TRACE_JPEG_QUALITY = 0.8;
  * Loads an image file (including mobile camera photos), compresses it to stay
  * lightweight in RAM & IndexedDB (max 1600px side), and centers it inside DRAW_AREA.
  */
-export async function compressTraceImage(file: File): Promise<TraceImage> {
+export async function compressTraceImage(
+  file: File,
+  orientation: PageOrientation = 'landscape'
+): Promise<TraceImage> {
+  const drawArea = getPageLayout(orientation).drawArea;
   const objectUrl = URL.createObjectURL(file);
   try {
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
@@ -43,18 +47,18 @@ export async function compressTraceImage(file: File): Promise<TraceImage> {
     canvas.width = 0;
     canvas.height = 0;
 
-    // Fit initially inside DRAW_AREA with slight margin
+    // Fit initially inside active page draw area with slight margin
     const fitPad = 12;
-    const maxFitW = DRAW_AREA.width - fitPad * 2;
-    const maxFitH = DRAW_AREA.height - fitPad * 2;
+    const maxFitW = drawArea.width - fitPad * 2;
+    const maxFitH = drawArea.height - fitPad * 2;
     const fitRatio = Math.min(maxFitW / canvasW, maxFitH / canvasH);
     const width = Math.round(canvasW * fitRatio);
     const height = Math.round(canvasH * fitRatio);
 
     return {
       dataUrl,
-      x: DRAW_AREA.x + DRAW_AREA.width / 2,
-      y: DRAW_AREA.y + DRAW_AREA.height / 2,
+      x: drawArea.x + drawArea.width / 2,
+      y: drawArea.y + drawArea.height / 2,
       width,
       height,
       scale: 1,

@@ -2,10 +2,12 @@ import React from 'react';
 import {
   ArrowDown,
   ArrowUp,
+  BoxSelect,
   Copy,
   Edit3,
   Eraser,
   Lock,
+  Scaling,
   Trash2,
   Unlock,
 } from 'lucide-react';
@@ -26,6 +28,7 @@ import {
 } from '../../types/map';
 import { isLinearSymbolLineKind } from '../../utils/linearSymbols';
 import { useEditorStore } from '../../store/useEditorStore';
+import { computeSettlementCounts } from '../../utils/mapTools';
 import { applyCapitalizeWithCursor } from '../../utils/text';
 import { NumberInput } from '../common/NumberInput';
 
@@ -47,6 +50,26 @@ export const ContextBar: React.FC = () => {
   const toggleObjectLock = useEditorStore((s) => s.toggleObjectLock);
   const duplicateSelected = useEditorStore((s) => s.duplicateSelected);
   const deleteSelected = useEditorStore((s) => s.deleteSelected);
+  const editingTextId = useEditorStore((s) => s.editingTextId);
+  const editingTemplateField = useEditorStore((s) => s.editingTemplateField);
+  const resizeHandlesEnabled = useEditorStore((s) => s.resizeHandlesEnabled);
+  const toggleResizeHandles = useEditorStore((s) => s.toggleResizeHandles);
+  const groupSelectMode = useEditorStore((s) => s.groupSelectMode);
+  const toggleGroupSelectMode = useEditorStore((s) => s.toggleGroupSelectMode);
+  const zoom = useEditorStore((s) => s.zoom);
+  const panX = useEditorStore((s) => s.panX);
+  const panY = useEditorStore((s) => s.panY);
+  const setZoom = useEditorStore((s) => s.setZoom);
+  const setPan = useEditorStore((s) => s.setPan);
+  const showToast = useEditorStore((s) => s.showToast);
+
+  if (
+    (editingTextId !== null || editingTemplateField !== null) &&
+    typeof window !== 'undefined' &&
+    window.matchMedia('(max-width: 1023px)').matches
+  ) {
+    return null;
+  }
 
   // Pre-draw / pre-place tool bar right below the top bar
   if (selectedIds.length === 0) {
@@ -185,6 +208,29 @@ export const ContextBar: React.FC = () => {
       );
     }
 
+    if (groupSelectMode) {
+      return (
+        <div className="min-h-[38px] bg-blue-50/80 border-b border-blue-200 px-2.5 py-1 flex items-center justify-between gap-2 overflow-x-auto editor-scroll text-xs shrink-0 no-print">
+          <div className="flex items-center gap-2 whitespace-nowrap">
+            <span className="flex items-center gap-1 font-semibold text-blue-700">
+              <BoxSelect className="w-3.5 h-3.5" />
+              Group Select
+            </span>
+            <span className="text-[11px] text-blue-600/90">
+              Tap multiple items to select &amp; drag together
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={toggleGroupSelectMode}
+            className="px-2.5 py-0.5 rounded bg-white border border-blue-300 text-blue-700 font-semibold hover:bg-blue-100 cursor-pointer shrink-0"
+          >
+            Done
+          </button>
+        </div>
+      );
+    }
+
     return null;
   }
 
@@ -198,8 +244,55 @@ export const ContextBar: React.FC = () => {
   const btnCls =
     'flex items-center justify-center w-7 h-7 mobile-portrait:w-6 mobile-portrait:h-6 rounded hover:bg-slate-100 text-slate-700 cursor-pointer shrink-0';
 
+  const showResizeBtn = !(singleObj && singleObj.type === 'line');
+  const resizeActiveVisible = resizeHandlesEnabled && zoom >= 0.8;
+
+  const handleToggleResize = () => {
+    if (!resizeHandlesEnabled && zoom < 0.8) {
+      const nextZoom = 0.95;
+      // Zoom smoothly around the selected object (or current viewport center)
+      const el = document.querySelector('.canvas-touch-lock') as HTMLElement | null;
+      const vw = el?.clientWidth || window.innerWidth;
+      const vh = el?.clientHeight || window.innerHeight;
+      const focusX = singleObj ? singleObj.x : (vw / 2 - panX) / zoom;
+      const focusY = singleObj ? singleObj.y : (vh / 2 - panY) / zoom;
+      setZoom(nextZoom);
+      setPan(vw / 2 - focusX * nextZoom, vh / 2 - focusY * nextZoom);
+      toggleResizeHandles();
+      showToast('Resize ON · Zoomed in for easy grip');
+      return;
+    }
+    toggleResizeHandles();
+    if (!resizeHandlesEnabled) {
+      showToast('Resize ON');
+    }
+  };
+
   const actionsEl = (
     <div className="flex items-center gap-0.5 shrink-0 mobile-portrait:ml-auto">
+      {showResizeBtn && (
+        <button
+          type="button"
+          onClick={handleToggleResize}
+          className={`flex items-center gap-1 px-1.5 h-7 mobile-portrait:h-6 rounded border text-[11px] font-semibold cursor-pointer shrink-0 transition-colors mr-0.5 ${
+            resizeActiveVisible
+              ? 'bg-blue-600 border-blue-600 text-white'
+              : resizeHandlesEnabled
+                ? 'bg-amber-50 border-amber-400 text-amber-700'
+                : 'bg-slate-50 border-slate-300 text-slate-700 hover:bg-slate-100'
+          }`}
+          title={
+            resizeActiveVisible
+              ? 'Resize handles ON (tap to lock to Move-only)'
+              : resizeHandlesEnabled
+                ? 'Zoom in (≥80%) to show resize handles'
+                : 'Move-only mode (tap to enable Resize/Rotate)'
+          }
+        >
+          <Scaling className="w-3.5 h-3.5 shrink-0" />
+          <span className="hidden sm:inline">Resize</span>
+        </button>
+      )}
       <button onClick={() => bringForward()} className={btnCls} title="Bring Forward">
         <ArrowUp className="w-3.5 h-3.5" />
       </button>
@@ -236,9 +329,20 @@ export const ContextBar: React.FC = () => {
     <div className="min-h-[38px] bg-white border-b border-slate-200 px-2.5 py-1 flex items-center gap-2 overflow-x-auto mobile-portrait:flex-wrap mobile-portrait:overflow-x-visible mobile-portrait:gap-x-1.5 mobile-portrait:gap-y-1.5 mobile-portrait:py-1.5 editor-scroll text-xs shrink-0 no-print">
       {!singleObj ? (
         <div className="contents mobile-portrait:flex mobile-portrait:items-center mobile-portrait:justify-between mobile-portrait:w-full">
-          <span className="font-semibold text-slate-700 whitespace-nowrap">
-            {selectedIds.length} objects selected
-          </span>
+          <div className="flex items-center gap-2 whitespace-nowrap">
+            <span className="font-semibold text-slate-700">
+              {selectedIds.length} objects selected
+            </span>
+            {groupSelectMode && (
+              <button
+                type="button"
+                onClick={toggleGroupSelectMode}
+                className="px-2 py-0.5 rounded bg-blue-50 border border-blue-300 text-blue-700 text-[11px] font-semibold hover:bg-blue-100 cursor-pointer"
+              >
+                Group Select ON · Done
+              </button>
+            )}
+          </div>
           <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0 mobile-portrait:hidden" />
           {actionsEl}
         </div>
@@ -573,6 +677,16 @@ export const ContextBar: React.FC = () => {
                     onChange={(val) => updateObject(s.id, { size: val }, false)}
                   />
                 </div>
+                {s.symbolKind === 'settlement' && (() => {
+                  const summary = computeSettlementCounts(activePage);
+                  const entry = summary.entries.find((e) => e.settlement.id === s.id);
+                  const cnt = entry?.count ?? 0;
+                  return (
+                    <span className="px-2 py-0.5 rounded bg-blue-50 border border-blue-200 text-blue-700 text-[11px] font-bold font-mono whitespace-nowrap shrink-0">
+                      {cnt} {cnt === 1 ? 'house' : 'houses'}
+                    </span>
+                  );
+                })()}
               </div>
               <div className="w-px h-5 bg-slate-200 mx-0.5 shrink-0 mobile-portrait:hidden" />
               <div className="contents mobile-portrait:flex mobile-portrait:items-center mobile-portrait:justify-end mobile-portrait:w-full">

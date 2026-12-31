@@ -8,21 +8,36 @@ import { MobileToolsBar } from './components/bottom/MobileToolsBar';
 import { PageBar } from './components/bottom/PageBar';
 import { TemplateEditModal } from './components/modals/TemplateEditModal';
 import { LegendReplaceModal } from './components/modals/LegendReplaceModal';
+import { ExportValidationModal } from './components/modals/ExportValidationModal';
+import { SettlementCountsModal } from './components/modals/SettlementCountsModal';
 import { OfflineIndicator } from './components/common/OfflineIndicator';
+import { getPageLayout } from './constants/template';
 import { useEditorStore } from './store/useEditorStore';
 import { downloadPng, exportProjectToPdf, waitForFonts } from './utils/export';
+import { validateProjectForExport, ValidationIssue } from './utils/mapTools';
+import { downloadSvg, exportPageToSvg } from './utils/svg';
+
+type PendingExportAction = 'png' | 'pdf' | 'print' | 'svg';
 
 export default function App() {
   const canvasRef = useRef<MapCanvasHandle>(null);
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [templateFormOpen, setTemplateFormOpen] = useState(false);
+  const [settlementCountsOpen, setSettlementCountsOpen] = useState(false);
   const [isExporting, setIsExporting] = useState(false);
   const [printImageUrl, setPrintImageUrl] = useState<string | null>(null);
+  const [validationState, setValidationState] = useState<{
+    open: boolean;
+    action: PendingExportAction | null;
+    label: string;
+    issues: ValidationIssue[];
+  }>({ open: false, action: null, label: '', issues: [] });
 
   const hydrate = useEditorStore((s) => s.hydrate);
   const project = useEditorStore((s) => s.project);
   const toastMessage = useEditorStore((s) => s.toastMessage);
   const showToast = useEditorStore((s) => s.showToast);
+  const showSettlementCountsOnMap = useEditorStore((s) => s.showSettlementCountsOnMap);
 
   useEffect(() => {
     void hydrate();
@@ -30,8 +45,9 @@ export default function App() {
 
   const activePage =
     project.pages.find((p) => p.id === project.activePageId) || project.pages[0];
+  const activeLayout = getPageLayout(activePage.orientation);
 
-  const handleExportPng = async () => {
+  const executeExportPng = async () => {
     if (!canvasRef.current || isExporting) return;
     setIsExporting(true);
     try {
@@ -51,7 +67,7 @@ export default function App() {
     }
   };
 
-  const handleExportPdf = async () => {
+  const executeExportPdf = async () => {
     if (!canvasRef.current || isExporting) return;
     setIsExporting(true);
     try {
@@ -66,7 +82,15 @@ export default function App() {
     }
   };
 
-  const handlePrint = async () => {
+  const executeExportSvg = async () => {
+    if (isExporting) return;
+    const markup = exportPageToSvg(activePage, showSettlementCountsOnMap);
+    const label = activePage.fields.villageName || activePage.name || 'routemap';
+    const res = await downloadSvg(markup, label);
+    showToast(res.message);
+  };
+
+  const executePrint = async () => {
     if (!canvasRef.current || isExporting) return;
     setIsExporting(true);
     try {
@@ -85,14 +109,42 @@ export default function App() {
     }
   };
 
+  const requestExport = (action: PendingExportAction, label: string, scope: 'page' | 'project') => {
+    const issues = validateProjectForExport(project, scope);
+    if (issues.length > 0) {
+      setValidationState({ open: true, action, label, issues });
+      return;
+    }
+    if (action === 'png') void executeExportPng();
+    else if (action === 'pdf') void executeExportPdf();
+    else if (action === 'svg') void executeExportSvg();
+    else if (action === 'print') void executePrint();
+  };
+
+  const handleConfirmExportAnyway = () => {
+    const action = validationState.action;
+    setValidationState({ open: false, action: null, label: '', issues: [] });
+    if (action === 'png') void executeExportPng();
+    else if (action === 'pdf') void executeExportPdf();
+    else if (action === 'svg') void executeExportSvg();
+    else if (action === 'print') void executePrint();
+  };
+
+  const handleExportPng = () => requestExport('png', 'PNG', 'page');
+  const handleExportPdf = () => requestExport('pdf', 'PDF', 'project');
+  const handleExportSvg = () => requestExport('svg', 'SVG', 'page');
+  const handlePrint = () => requestExport('print', 'Print', 'page');
+
   return (
     <div className="fixed inset-0 h-dvh w-full flex flex-col bg-slate-100 overflow-hidden">
       {/* Top diagrams.net-style Toolbar */}
       <TopToolbar
         onExportPng={handleExportPng}
         onExportPdf={handleExportPdf}
+        onExportSvg={handleExportSvg}
         onPrint={handlePrint}
         onOpenTemplateForm={() => setTemplateFormOpen(true)}
+        onOpenSettlementCounts={() => setSettlementCountsOpen(true)}
         onToggleMobileSidebar={() => setMobileSidebarOpen((v) => !v)}
         isExporting={isExporting}
       />
@@ -121,6 +173,19 @@ export default function App() {
         open={templateFormOpen}
         onClose={() => setTemplateFormOpen(false)}
       />
+      <SettlementCountsModal
+        open={settlementCountsOpen}
+        onClose={() => setSettlementCountsOpen(false)}
+      />
+      <ExportValidationModal
+        open={validationState.open}
+        exportLabel={validationState.label}
+        issues={validationState.issues}
+        onCancel={() =>
+          setValidationState({ open: false, action: null, label: '', issues: [] })
+        }
+        onExportAnyway={handleConfirmExportAnyway}
+      />
       <LegendReplaceModal />
 
       {/* Subtle Offline Indicator */}
@@ -133,15 +198,24 @@ export default function App() {
         </div>
       )}
 
-      {/* Print-only A4 Landscape View */}
+      {/* Print-only A4 View matching active page orientation */}
       {printImageUrl && (
-        <div className="print-only w-[297mm] h-[210mm]">
-          <img
-            src={printImageUrl}
-            alt="Printable A4 Route Map"
-            className="w-[297mm] h-[210mm] object-contain block"
-          />
-        </div>
+        <>
+          <style media="print">{`@page { size: A4 ${activeLayout.orientation}; margin: 0; } html, body, #root { width: ${activeLayout.mmWidth}mm; height: ${activeLayout.mmHeight}mm; }`}</style>
+          <div
+            className={`print-only ${
+              activeLayout.isPortrait ? 'w-[210mm] h-[297mm]' : 'w-[297mm] h-[210mm]'
+            }`}
+          >
+            <img
+              src={printImageUrl}
+              alt="Printable A4 Route Map"
+              className={`${
+                activeLayout.isPortrait ? 'w-[210mm] h-[297mm]' : 'w-[297mm] h-[210mm]'
+              } object-contain block`}
+            />
+          </div>
+        </>
       )}
     </div>
   );
