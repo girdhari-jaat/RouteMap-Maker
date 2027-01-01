@@ -426,9 +426,99 @@ export const TEXT_BG_SWATCHES: Array<{ label: string; value: string }> = [
   { label: 'Light Purple', value: '#f3e8ff' },
 ];
 
+export const LATIN_FONT =
+  'system-ui, -apple-system, "Segoe UI", Roboto, Arial, "DM Sans", sans-serif';
+export const UPRIGHT_RTL_FONT =
+  '"Noto Naskh Arabic", "Noto Sans Arabic", Tahoma, Arial, system-ui, sans-serif';
+export const UPRIGHT_RTL_SANS_FONT =
+  '"Noto Sans Arabic", Tahoma, Arial, system-ui, sans-serif';
+
 export const FONT_FAMILIES = [
-  { label: 'DM Sans (EN)', value: '"DM Sans", sans-serif' },
-  { label: 'Nastaliq Urdu', value: '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif' },
-  { label: 'Sans Urdu/AR', value: '"Noto Sans Arabic", "DM Sans", sans-serif' },
-  { label: 'Mono', value: '"IBM Plex Mono", monospace' },
+  { label: 'Simple (English)', value: LATIN_FONT },
+  { label: 'اردو / سنڌي (Classic)', value: UPRIGHT_RTL_FONT },
+  { label: 'اردو / سنڌي (Simple)', value: UPRIGHT_RTL_SANS_FONT },
 ];
+
+/**
+ * Symbols restricted to at most ONE instance per map page.
+ */
+export const UNIQUE_PAGE_SYMBOLS: Partial<Record<SymbolKind, string>> = {
+  cvs: 'C.Vaccine: Site',
+  health_facility: 'TSC',
+  start_house: 'Start House',
+  end_house: 'End House',
+};
+
+export function getAutoCvsLabel(fields: { cvsLabel?: string; endHouseLabel?: string }): string {
+  return (fields.cvsLabel || '').trim() || (fields.endHouseLabel || '').trim();
+}
+
+/**
+ * Derives a stronger, slightly darker border color from the same hue as a shape fill color.
+ */
+export function deriveShapeStrokeColor(fillHex: string): string {
+  const raw = (fillHex || '').trim().replace(/^#/, '');
+  let r: number;
+  let g: number;
+  let b: number;
+  if (raw.length === 3) {
+    r = parseInt(raw[0] + raw[0], 16);
+    g = parseInt(raw[1] + raw[1], 16);
+    b = parseInt(raw[2] + raw[2], 16);
+  } else if (raw.length === 6) {
+    r = parseInt(raw.slice(0, 2), 16);
+    g = parseInt(raw.slice(2, 4), 16);
+    b = parseInt(raw.slice(4, 6), 16);
+  } else {
+    return '#334155';
+  }
+  if (Number.isNaN(r) || Number.isNaN(g) || Number.isNaN(b)) return '#334155';
+
+  // Convert RGB [0..255] -> HSL
+  const rn = r / 255;
+  const gn = g / 255;
+  const bn = b / 255;
+  const max = Math.max(rn, gn, bn);
+  const min = Math.min(rn, gn, bn);
+  const d = max - min;
+  const l = (max + min) / 2;
+
+  let h = 0;
+  let s = 0;
+  if (d !== 0) {
+    s = d / (1 - Math.abs(2 * l - 1));
+    if (max === rn) h = ((gn - bn) / d) % 6;
+    else if (max === gn) h = (bn - rn) / d + 2;
+    else h = (rn - gn) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+
+  // Neutral colors (white / grays / black)
+  if (s < 0.08) {
+    const nextL = l > 0.85 ? 0.52 : l > 0.2 ? Math.max(0.12, l - 0.28) : Math.max(0.02, l - 0.06);
+    const v = Math.round(nextL * 255);
+    const hex = v.toString(16).padStart(2, '0');
+    return `#${hex}${hex}${hex}`;
+  }
+
+  // Same hue, stronger saturation and noticeably darker lightness
+  const nextS = Math.min(0.95, Math.max(0.5, s * 1.25 + 0.12));
+  const nextL = l > 0.72 ? 0.42 : l > 0.45 ? l - 0.2 : Math.max(0.14, l - 0.14);
+
+  const c = (1 - Math.abs(2 * nextL - 1)) * nextS;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = nextL - c / 2;
+  let rr = 0;
+  let gg = 0;
+  let bb = 0;
+  if (h < 60) [rr, gg, bb] = [c, x, 0];
+  else if (h < 120) [rr, gg, bb] = [x, c, 0];
+  else if (h < 180) [rr, gg, bb] = [0, c, x];
+  else if (h < 240) [rr, gg, bb] = [0, x, c];
+  else if (h < 300) [rr, gg, bb] = [x, 0, c];
+  else [rr, gg, bb] = [c, 0, x];
+
+  const toHex = (n: number) => Math.round((n + m) * 255).toString(16).padStart(2, '0');
+  return `#${toHex(rr)}${toHex(gg)}${toHex(bb)}`;
+}

@@ -6,8 +6,8 @@
 
 @theme {
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  --font-urdu: "Noto Nastaliq Urdu", "Noto Sans Arabic", serif;
-  --font-arabic: "Noto Sans Arabic", "DM Sans", sans-serif;
+  --font-urdu: "Noto Naskh Arabic", "Noto Sans Arabic", Tahoma, Arial, system-ui, sans-serif;
+  --font-arabic: "Noto Naskh Arabic", "Noto Sans Arabic", Tahoma, Arial, system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
 }
 

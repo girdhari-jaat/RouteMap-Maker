@@ -101,6 +101,7 @@ export interface TextObject extends BaseMapObject {
   fill: string;
   align: TextAlign;
   direction: TextDirection;
+  language?: 'en' | 'ur' | 'sd';
   width: number;
   backgroundColor: string;
   showBackground: boolean;
@@ -203,6 +204,7 @@ export interface TextSettings {
   fontStyle: 'normal' | 'bold' | 'italic' | 'bold italic';
   fill: string;
   direction: TextDirection;
+  language?: 'en' | 'ur' | 'sd';
   align: TextAlign;
   showBackground: boolean;
   backgroundColor: string;

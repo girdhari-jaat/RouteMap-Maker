@@ -548,7 +548,7 @@ function renderObjectSvg(
     const labelY = flipAbove ? -(s.size / 2 + 6) : s.size / 2 + labelFontSize + 2;
     const label =
       s.symbolKind !== 'transit_point' && s.symbolKind !== 'aic_point' && displayLabel
-        ? `<text x="0" y="${labelY}" text-anchor="middle" font-family="DM Sans, Noto Nastaliq Urdu, sans-serif" font-size="${labelFontSize}" font-weight="700" fill="#111827">${escXml(displayLabel)}</text>`
+        ? `<text x="0" y="${labelY}" text-anchor="middle" font-family="DM Sans, Noto Naskh Arabic, Noto Sans Arabic, Tahoma, Arial, sans-serif" font-size="${labelFontSize}" font-weight="700" fill="#111827">${escXml(displayLabel)}</text>`
         : '';
     return `<g id="${escXml(obj.id)}" transform="${tf}"${op}>
       <g transform="scale(${sc}) translate(-16,-16)">${renderSymbolSvgBody(s.symbolKind, s.color, undefined, s.label)}</g>
@@ -834,7 +834,7 @@ function renderTemplateSvg(page: MapPage): string {
 
   const headerMarkup = isPortrait
     ? `<text x="2" y="25" font-family="DM Sans, sans-serif" font-size="12" font-weight="700" fill="#111827">Village</text>
-      <text x="48" y="25" font-family="DM Sans, Noto Nastaliq Urdu, sans-serif" font-size="12" font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">${escXml(page.fields.villageName)}</text>
+      <text x="48" y="25" font-family="DM Sans, Noto Naskh Arabic, Noto Sans Arabic, Tahoma, Arial, sans-serif" font-size="12" font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">${escXml(page.fields.villageName)}</text>
       <g transform="translate(178,0)">
         <text x="0" y="25" font-family="DM Sans, sans-serif" font-size="11.5" font-weight="700" fill="#111827">1st House</text>
         <g transform="translate(68,20) scale(${22 / 32}) translate(-16,-16)">${renderSymbolSvgBody('start_house')}</g>
@@ -863,7 +863,7 @@ function renderTemplateSvg(page: MapPage): string {
         </g>`;
       })()}`
     : `<text x="4" y="25" font-family="DM Sans, sans-serif" font-size="13.5" font-weight="700" fill="#111827">Village</text>
-      <text x="56" y="25" font-family="DM Sans, Noto Nastaliq Urdu, sans-serif" font-size="13.5" font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">${escXml(page.fields.villageName)}</text>
+      <text x="56" y="25" font-family="DM Sans, Noto Naskh Arabic, Noto Sans Arabic, Tahoma, Arial, sans-serif" font-size="13.5" font-weight="700" fill="${TEMPLATE_COLORS.titleBlue}">${escXml(page.fields.villageName)}</text>
       <g transform="translate(222,0)">
         <text x="0" y="25" font-family="DM Sans, sans-serif" font-size="13" font-weight="700" fill="#111827">1st House</text>
         <g transform="translate(80,20) scale(${24 / 32}) translate(-16,-16)">${renderSymbolSvgBody('start_house')}</g>
@@ -2222,8 +2222,8 @@ export function importSvgToPage(
         text: content,
         fontSize: fs,
         fontFamily: isUrdu
-          ? '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif'
-          : '"DM Sans", sans-serif',
+          ? '"Noto Naskh Arabic", "Noto Sans Arabic", Tahoma, Arial, system-ui, sans-serif'
+          : '"DM Sans", system-ui, -apple-system, sans-serif',
         fontStyle: fontStyleVal,
         fill: effStyle.fill === 'none' ? '#111827' : effStyle.fill,
         align,

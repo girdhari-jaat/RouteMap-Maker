@@ -14,8 +14,6 @@ import { useEditorStore } from '../../store/useEditorStore';
 
 const HOUSE_STATUSES: Array<{ status: HouseStatus; label: string; color: string }> = [
   { status: 'normal', label: 'Normal House', color: '#b87344' },
-  { status: 'start', label: 'Start House', color: '#1129c6' },
-  { status: 'end', label: 'End House', color: '#dc1e1e' },
   { status: 'refusal', label: 'Refusal', color: '#dc2626' },
   { status: 'locked', label: 'Locked', color: '#6b7280' },
   { status: 'cvs', label: 'CVS', color: '#7f4ca5' },

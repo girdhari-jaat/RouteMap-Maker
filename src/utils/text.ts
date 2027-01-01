@@ -1,5 +1,22 @@
 import Konva from 'konva';
+import { LATIN_FONT, UPRIGHT_RTL_FONT } from '../constants/template';
 import { TextObject } from '../types/map';
+
+export const RTL_SCRIPT_RE =
+  /[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF\uFB50-\uFDFF\uFE70-\uFEFF]/;
+
+/**
+ * Ensures Arabic/Urdu/Sindhi text uses upright Naskh/system fonts (even for
+ * older saved maps that referenced slanted Nastaliq).
+ */
+export function resolveTextFontFamily(fontFamily: string, isRtl: boolean): string {
+  if (!fontFamily) return isRtl ? UPRIGHT_RTL_FONT : LATIN_FONT;
+  if (fontFamily.includes('Nastaliq')) return UPRIGHT_RTL_FONT;
+  if (isRtl && !fontFamily.includes('Arabic') && !fontFamily.includes('Tahoma')) {
+    return UPRIGHT_RTL_FONT;
+  }
+  return fontFamily;
+}
 
 /**
  * Capitalizes the first Latin letter at the start of text or immediately
@@ -49,17 +66,12 @@ export function measureTextBackgroundBox(t: TextObject): {
   resolvedFontFamily: string;
   resolvedAlign: 'left' | 'center' | 'right';
 } {
-  const isUrdu =
-    t.direction === 'rtl' ||
-    /[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]/.test(t.text);
-  const resolvedFontFamily =
-    isUrdu && !t.fontFamily.includes('Urdu') && !t.fontFamily.includes('Arabic')
-      ? '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif'
-      : t.fontFamily;
+  const isUrdu = t.direction === 'rtl' || RTL_SCRIPT_RE.test(t.text);
+  const resolvedFontFamily = resolveTextFontFamily(t.fontFamily, isUrdu);
   const resolvedAlign: 'left' | 'center' | 'right' =
     isUrdu && t.align === 'left' ? 'right' : t.align;
   const textBoxWidth = Math.max(40, t.width || 160);
-  const lineHeight = isUrdu ? 1.65 : 1.25;
+  const lineHeight = isUrdu ? 1.45 : 1.25;
   const padding = 2;
 
   const probe = new Konva.Text({

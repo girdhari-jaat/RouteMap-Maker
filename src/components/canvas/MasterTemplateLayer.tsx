@@ -543,7 +543,7 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
                   text={fields.villageName}
                   fontSize={12}
                   fontStyle="bold"
-                  fontFamily="DM Sans, Noto Nastaliq Urdu, Noto Sans Arabic, sans-serif"
+                  fontFamily="DM Sans, Noto Naskh Arabic, Noto Sans Arabic, Tahoma, Arial, sans-serif"
                   fill={TEMPLATE_COLORS.titleBlue}
                   verticalAlign="middle"
                   ellipsis
@@ -649,7 +649,7 @@ export const MasterTemplateLayer: React.FC<MasterTemplateLayerProps> = React.mem
                   text={fields.villageName}
                   fontSize={13.5}
                   fontStyle="bold"
-                  fontFamily="DM Sans, Noto Nastaliq Urdu, Noto Sans Arabic, sans-serif"
+                  fontFamily="DM Sans, Noto Naskh Arabic, Noto Sans Arabic, Tahoma, Arial, sans-serif"
                   fill={TEMPLATE_COLORS.titleBlue}
                   verticalAlign="middle"
                   ellipsis

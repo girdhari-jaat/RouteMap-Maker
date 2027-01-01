@@ -14,11 +14,13 @@ import {
   X,
 } from 'lucide-react';
 import {
+  LATIN_FONT,
   LINE_ORDER,
   LINE_PRESETS,
   MAP_SWATCHES,
   SYMBOL_LIBRARY,
   TEXT_BG_SWATCHES,
+  UPRIGHT_RTL_FONT,
 } from '../../constants/template';
 import {
   ShapeKind,
@@ -327,13 +329,14 @@ export const MobileToolsBar: React.FC = () => {
                       type="button"
                       onClick={() =>
                         updateTextSettings({
+                          language: 'en',
                           direction: 'ltr',
                           align: 'left',
-                          fontFamily: '"DM Sans", sans-serif',
+                          fontFamily: LATIN_FONT,
                         })
                       }
                       className={`px-2 py-1 text-[11px] font-semibold cursor-pointer ${
-                        textSettings.direction === 'ltr'
+                        (textSettings.language || (textSettings.direction === 'rtl' ? 'ur' : 'en')) === 'en'
                           ? 'bg-blue-700 text-white'
                           : 'text-slate-700'
                       }`}
@@ -344,18 +347,37 @@ export const MobileToolsBar: React.FC = () => {
                       type="button"
                       onClick={() =>
                         updateTextSettings({
+                          language: 'ur',
                           direction: 'rtl',
                           align: 'right',
-                          fontFamily: '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif',
+                          fontFamily: UPRIGHT_RTL_FONT,
                         })
                       }
                       className={`px-2 py-1 text-[11px] font-semibold cursor-pointer ${
-                        textSettings.direction === 'rtl'
+                        (textSettings.language || (textSettings.direction === 'rtl' ? 'ur' : 'en')) === 'ur'
                           ? 'bg-blue-700 text-white'
                           : 'text-slate-700'
                       }`}
                     >
                       اردو
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        updateTextSettings({
+                          language: 'sd',
+                          direction: 'rtl',
+                          align: 'right',
+                          fontFamily: UPRIGHT_RTL_FONT,
+                        })
+                      }
+                      className={`px-2 py-1 text-[11px] font-semibold cursor-pointer ${
+                        textSettings.language === 'sd'
+                          ? 'bg-blue-700 text-white'
+                          : 'text-slate-700'
+                      }`}
+                    >
+                      سنڌي
                     </button>
                   </div>
                   <div className="flex items-center rounded-lg bg-white border border-slate-200 shrink-0 overflow-hidden">

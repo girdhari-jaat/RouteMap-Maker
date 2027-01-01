@@ -1,167 +1,238 @@
-# RouteMap Maker — User Guide
+# RouteMap Maker — Complete User Guide & Feature Manual
 
-Welcome to **RouteMap Maker**! This guide explains how to create, edit, validate, and print A4 Polio Team Route Maps quickly on **mobile phones**, **tablets**, and **desktop computers**.
+Welcome to **RouteMap Maker**! This manual explains every tool, shortcut, validation rule, and export option so you can draw crisp, print-ready A4 route maps quickly on **mobile phones**, **tablets**, and **desktop computers**.
 
-> **Offline Ready:** All your work saves automatically on your device (IndexedDB). You do not need an internet connection after opening or installing the app.
+> **100% Offline & Auto-Saved:** Every change saves automatically on your device (IndexedDB). Once opened or installed as a PWA / Android APK, you do not need internet access to draw, validate, or export maps.
+
+---
+
+## Table of Contents
+
+1. [First Launch & Demo Map](#1-first-launch--demo-map)
+2. [Interface & Toolbar Layout](#2-interface--toolbar-layout)
+3. [Managing Pages & A4 Orientation](#3-managing-pages--a4-orientation)
+4. [Page Info & Template Panel](#4-page-info--template-panel)
+5. [Lines, Roads & Vertex Editing](#5-lines-roads--vertex-editing)
+6. [Houses, Auto Numbering & Snap to Street](#6-houses-auto-numbering--snap-to-street)
+7. [Symbols & Unique-Per-Page Rules](#7-symbols--unique-per-page-rules)
+8. [Settlement-Wise Auto House Counts](#8-settlement-wise-auto-house-counts)
+9. [Text Labels (English, Urdu & Sindhi)](#9-text-labels-english-urdu--sindhi)
+10. [Shapes & Auto-Matched Borders](#10-shapes--auto-matched-borders)
+11. [Selection, Group Select & Resize Handles](#11-selection-group-select--resize-handles)
+12. [Background Trace Image](#12-background-trace-image)
+13. [Layers, Undo/Redo & Eraser](#13-layers-undoredo--eraser)
+14. [Pre-Export Check & Export Formats](#14-pre-export-check--export-formats)
+15. [PWA Install, App Icons & Android](#15-pwa-install-app-icons--android)
+16. [Troubleshooting](#16-troubleshooting)
 
 ---
 
 ## 1. First Launch & Demo Map
 
-- The first time you open the app, **Page-1 (A4 Landscape)** opens with a ready-made **Demo Map** showing roads, streets, landmarks, numbered houses (`1–12`), smart footprint arrows, and labels.
-- **Page-2** starts blank in **A4 Portrait**, and **Page-3** starts blank in **A4 Landscape**.
-- To start fresh, tap **File → New Blank Project**.
-- Your saved projects are **never overwritten** by the Demo Map.
+- On first launch, **Page-1 (A4 Landscape)** opens with a sample Polio Route Map containing roads, streets, landmarks, numbered houses, smart footprint arrows, and labels.
+- Existing saved projects are **never overwritten** by the demo map.
+- To begin from scratch at any time, open **File → New Blank Project**.
 
 ---
 
-## 2. Interface Overview
+## 2. Interface & Toolbar Layout
 
-### On Mobile Phones
-- **Top Bar:** App title, **File** menu, **Undo / Redo**, **Duplicate / Delete**, **Zoom %**, **Background Trace Image**, **Edit Info Panel** (pencil icon), **Grid / Snap**, **PNG**, **PDF**, and the **3-dot (`⋯`)** menu.
-- **Context Bar:** Appears right below the top bar when a tool or object is selected, showing quick controls (size, colors, status, **Resize** button, live Settlement house count, Lock, Delete).
-- **Bottom Tool Bar:** 7 thumb-friendly tools — **Select**, **Lines**, **Text**, **House**, **Symbols**, **Shape**, and **Erase**. Tap an active tool again to toggle its quick options tray.
-- **Page Bar:** Switch between Day pages, tap **`+`** to create a new page, or **long-press** any page tab for Rename, Orientation switch, Copy, and Delete.
-- **Keyboard Focus:** When typing text on mobile, the bottom tool bars and context bar **automatically hide** so your keyboard never blocks the typing area.
+### Top Bar (Two Clean Rows on Mobile Portrait, Single Row on Tablet/Desktop)
+- **Topmost Row:**
+  - **Sidebar / Tools Toggle** (on mobile & tablet — opens a **floating, non-blocking** panel so you can continue drawing on the canvas even while the panel is open)
+  - **File** menu (New, Save, Import/Export JSON, Import/Export SVG, PNG, PDF, Print)
+  - **Trace Image** (`Image+`) — load and adjust a background guide image
+  - **Edit Page Info** (`Pencil`) — open the full template info form
+  - **Export buttons** (`SVG`, `PNG`, `PDF`, `Print`) and **3-dot (`⋯`)** menu
+- **Tool / Utility Row:**
+  - **Undo / Redo**
+  - **Group Select** toggle (`BoxSelect` icon) — turn ON to drag a box or tap multiple objects together
+  - **Resize Handles** toggle (`Scaling` icon) — OFF by default so moving items never accidentally resizes them
+  - **Grid** & **Snap to Grid** toggles (also accessible inside `⋯` on compact tablet screens)
 
-### On Desktop / Tablets
-- Use the **Left Sidebar** for full **Tools** and **Layers** management (hide/show layers, lock layers, reorder layers).
+### Floating Context Bar (Zero Layout Jump)
+- Appears directly over the top edge of the canvas whenever a tool or object is selected — **without pushing or shaking the map area**.
+- Shows quick controls specific to the active selection (size, line style, arrows, `+Pt`/`−Pt`, colors, background, status, lock, layer order, duplicate, delete).
 
----
-
-## 3. Managing Pages & Orientation
-
-- **Add New Page:** Tap **`+`** in the bottom Page Bar and choose **A4 Landscape** (`297 × 210 mm`) or **A4 Portrait** (`210 × 297 mm`).
-- **Switch Orientation:** **Long-press** (or right-click) a page tab and choose **Portrait Page** or **Landscape Page**. Your drawings automatically adjust to fit inside the new drawing area.
-- **Rename / Copy / Delete:** Available in the same long-press page menu.
-- **Portrait Layout:** In Portrait mode, the Info Panel, Compass, and 2-column Legend neatly sit in a bottom strip so you get a tall vertical drawing canvas ideal for phone screens.
-
----
-
-## 4. Filling Template Info (U.C, AIC, Team No, Village)
-
-You can edit template fields in **two easy ways**:
-1. Tap the **Pencil icon** on the top bar (or **`⋯` → Edit Page Info Form**).
-2. Or tap directly on any field inside the white map template border (`U.C`, `AIC`, `Team No`, `Day No`, `Village`, `1st House`, `End House`, `Direction`).
-
-> **Tip:** `U.C`, `Village`, `AIC`, `AIC No`, and `Team No` automatically sync across all pages. **Houses #** and **Sch/M #** count automatically!
-
-### Moving Template Panels (Optional)
-- Open **`⋯` → Unlock Template** to drag the Info Panel, Compass, Header, or Legend, or replace Legend symbols.
-- Tap **`⋯` → Lock Template** when done, or **Reset Template Layout** to restore default positions.
+### Bottom Controls
+- **Mobile Tool Bar & Floating Tray:** 7 thumb-friendly tools — **Select**, **Lines**, **Text**, **House**, **Symbols**, **Shape**, and **Erase**. Tool options float above the bar with **no canvas flicker**.
+- **Zoom Pill (bottom-left)** and **Drawing Confirmation Bar (bottom-right):** While drawing lines or areas, 3 clean icon-only buttons sit above the bottom bar:
+  - **`×` (Red)** — cancel active drawing
+  - **`↶` (Orange Undo)** — immediately remove the last placed point and preview
+  - **`✓` (Green)** — finish and save the line/area
+- **Page Bar:** Switch between Day pages, tap **`+`** to add a new page, or **long-press / right-click / click `⋯`** on any tab to Rename, switch orientation, Duplicate, or Delete.
 
 ---
 
-## 5. Drawing Roads, Streets & Boundaries
+## 3. Managing Pages & A4 Orientation
 
-1. Select **Lines** from the toolbar.
-2. Pick a line type:
-   - **Road** (wide double-line road)
-   - **Street** (yellow street lane)
-   - **U.C Boundary**, **Area Boundary**, **Team Boundary**
-   - **FootPrint** (blue dashed route arrow)
-   - **Arrow** / **Double Arrow**
-   - **Watercourse**, **Canal**, **Railway**
-3. Drag on the canvas to draw segments. Use **Context Bar** to change thickness, style (Solid/Dashed/Dotted), start/end arrows, or color.
-4. Select any line in **Select** mode to drag individual corner dots (vertices) to reshape it.
+- **Add Page:** Tap **`+`** in the Page Bar and choose **A4 Landscape** (`297 × 210 mm`) or **A4 Portrait** (`210 × 297 mm`).
+- **Switch Orientation:** Open a page tab's menu and choose **Portrait** or **Landscape**. Existing drawings automatically scale to stay cleanly inside the new drawing boundary.
+- **Portrait Layout:** Info Panel, Compass, and 2-column Legend neatly align along the bottom strip to maximize vertical map drawing space.
 
 ---
 
-## 6. Placing Houses & Auto Numbering
+## 4. Page Info & Template Panel
 
-1. Tap **House** in the toolbar.
-2. Choose one of three placement modes:
-   - **Tap:** Place one house per tap.
-   - **Swipe:** Drag your finger along a street to drop evenly spaced houses automatically.
-   - **Area:** Drag a rectangle box, pick how many houses (`10 / 15 / 20 / 25 / custom`), and tap **Place** to fill a dense block instantly.
-3. **House Statuses:** Select a house and change its status in the top Context Bar:
-   - `Normal`, `Start House (S)`, `End House (E)`, `Locked`, `Refusal`, or `CVS`.
-4. **Auto Smart FootPrint:** Toggle **FootPrint: ON/OFF** inside the House tray. Blue dashed arrows appear automatically at route turns and larger gaps between consecutive houses.
-5. **Snap to Street (Optional):** Open **`⋯` → Snap to Street (ON)**. When placing houses by Tap or Swipe near a road/street, they automatically snap neatly along the side you tapped.
-6. **Reverse Route:** Open **`⋯` → Reverse Route** to reverse all house numbers on the active page in one tap — `Start` and `End` swap and footprint arrows flip direction automatically.
+Edit template details in **two ways**:
+1. Tap the **Pencil icon** on the **top row** (or **`⋯` → Edit Page Info Form**).
+2. Tap directly on any field on the white map border (`U.C`, `AIC`, `Team No`, `Day No`, `Village`, `1st House`, `End House`, `CVS`, `Direction`).
+
+### Smart Form Features
+- **Numeric Keyboards:** `Team No`, `Day No`, `Houses #`, and `Sch:/M #` automatically open the **numeric keypad** on phones/tablets and preserve leading zeros (such as `04`).
+- **Fast Keyboard Navigation:** Pressing **Enter / Next** jumps smoothly to the next field; pressing **Done** on the last field (**CVS**) saves and closes the form.
+- **Auto CVS Fallback:** If the **CVS** field is left blank, the map header, SVG/PDF exports, and any placed **CVS symbol** automatically use the **End House** name.
+- **Auto Counts & Sync:** `Houses #` and `Sch:/M #` auto-count unless manually overridden. Shared details (`U.C`, `Village`, `AIC`, `AIC No`, `Team No`) sync across pages automatically.
+- **Unlock Template (Optional):** Open **`⋯` → Unlock Template** to drag the Info Panel, Compass, Header, or Legend, or replace Legend items. Use **Lock Template** or **Reset Template Layout** when finished.
 
 ---
 
-## 7. Symbols & Labels
+## 5. Lines, Roads & Vertex Editing
 
-1. Tap **Symbols** and choose any microplan icon:
-   - **House Hold**, **Settlement**, **CVS**, **Shop**, **Mosque**, **Madarsa**, **Dargah/Mazar**, **Temple**, **School**, **Health House**, **TSC**, **MMP**, **Brick Kiln**, **Start/End House**, **Tree**, **Garden**, **Hill**, **Pond**, **Water Tank**, **Market**, **Petrol Pump**, **Tower**, **Hotel**, **Team (`T`)**, **AIC**, **Compass**.
-2. Adjust default size in the Context Bar before placing, or resize after selecting.
-3. **Quick Name Prompts:** Placing **School**, **TSC**, **Settlement**, **AIC**, or **Team (`T`)** opens an inline label prompt immediately. Double-tap any of those symbols later to edit its name.
-4. **Auto Label Avoidance:** If a house sits directly beneath a symbol, its label automatically flips **above** the symbol so it stays readable.
+### Available Line Types
+- **Road** (wide double-line road)
+- **Street** (yellow street lane)
+- **U.C Boundary**, **Area Boundary**, **Team Boundary**
+- **FootPrint** (blue dashed route arrow)
+- **Arrow** / **Double Arrow**
+- **Canal** (water channel — old duplicate canal icon removed)
+- **Railway**
+
+### Drawing & Editing Points Later
+1. Select **Lines**, pick a preset, and tap points on the canvas.
+2. Use the floating bottom-right **`×` / `↶` / `✓`** buttons (or double-tap) to cancel, undo the last point immediately, or finish.
+3. **Reshape ANY drawn line later** (in **Select** mode):
+   - **Move / Reposition any point:** Drag any white endpoint dot or blue middle dot.
+   - **Increase (Add) points:** Tap any faint **`+` handle** halfway along a segment — or tap **`+Pt`** in the Context Bar to split the longest segment.
+   - **Decrease (Remove) points:** Double-tap / double-click / right-click any point on the line — or tap **`−Pt`** in the Context Bar (lines keep at least 2 points).
+
+---
+
+## 6. Houses, Auto Numbering & Snap to Street
+
+### Three Placement Modes
+- **Tap:** Place one house per tap.
+- **Swipe:** Drag along a road or street to drop evenly spaced, snug houses automatically (automatically skips overlapping positions).
+- **Block / Area Fill:** Drag a rectangle box over a block. The popup dynamically calculates **only the number of houses that comfortably fit** inside that exact area — choose a preset or custom count (capped at area capacity) and tap **Place**.
+
+### Smart Placement & Routing Tools
+- **Snap to Street (ON by default):** Houses placed near a road or street automatically align along the side you tapped and avoid overlapping existing houses when crossing streets. Toggle via **`⋯` → Snap to Street**.
+- **House Statuses:** Select any house to switch between **`Normal`**, **`Refusal`**, **`Locked`**, and **`CVS`** from the Context Bar or right-click menu. *(**Start House** and **End House** are intentionally hidden from those menus because only 1 is allowed per page and they attach automatically.)*
+- **Smart FootPrint Arrows:** Toggle **FootPrint ON/OFF** inside the House tray to draw automatic blue dashed route arrows across turns and gaps.
+- **Reverse Route:** Open **`⋯` → Reverse Route** to reverse house numbering, swap Start/End badges, and flip footprint arrow directions in a single undoable step.
+
+---
+
+## 7. Symbols & Unique-Per-Page Rules
+
+Available symbols include: **House Hold**, **Settlement**, **C.Vaccine: Site (CVS)**, **Shop**, **Mosque**, **Dargah/Mazar**, **Temple**, **School**, **Madarsa**, **Health House**, **TSC**, **MMP**, **Brick Kiln**, **Start House**, **End House**, **Tree**, **Tree 2**, **Flower**, **Garden**, **Hill**, **Pond**, **Water Tank**, **Market**, **Petrol Pump**, **Tower**, **Hotel**, **Team (`T`)**, **AIC**, and **Compass**.
+
+### Single-Per-Page Rules
+The following symbols are strictly limited to **1 per page** (duplicates via placement, Duplicate, or Copy/Paste are blocked with a notice and existing symbol selected):
+- **C.Vaccine: Site (`CVS`)** — label **automatically fills** from Page Info's **CVS** field (or **End House** if CVS is blank) and stays synced whenever Page Info changes.
+- **TSC**
+- **Start House**
+- **End House**
+
+### Labels & Smart Positioning
+- Placing **School**, **TSC**, **Settlement**, **AIC**, or **Team (`T`)** immediately prompts for a label. Double-tap later to edit.
+- If a house sits directly beneath a symbol, the symbol's label automatically flips **above** so it remains readable.
 
 ---
 
 ## 8. Settlement-Wise Auto House Counts
 
-- Place one or more **Settlement** symbols near house clusters.
-- Each house is automatically counted under its **nearest Settlement**.
-- To view the breakdown:
-  - **Tap any Settlement symbol** to see its live house count badge in the Context Bar.
-  - Or open **`⋯` → Settlement Counts** to view every Settlement's count and house number ranges.
-- Turn **Show counts next to Settlement labels** ON inside that modal if you want `(N)` printed on the map (OFF by default for clean maps).
+- Place **Settlement** symbols near house clusters — every house is automatically assigned to its **nearest Settlement**.
+- **Tap any Settlement** to view its live house count badge in the Context Bar.
+- Open **`⋯` → Settlement Counts** to inspect every Settlement's count and house number range.
+- Enable **Show counts next to Settlement labels** if you want `(N)` displayed on the map and exports.
 
 ---
 
-## 9. Text Labels (English & Urdu RTL)
+## 9. Text Labels (English, Urdu & Sindhi)
 
-1. Tap **Text** and tap anywhere on the map.
-2. The app automatically finds a clear nearby spot so new labels do not overlap existing drawings.
-3. Type in **English (LTR)** or tap **`اردو RTL`** for **Nastaliq Urdu**.
-4. Use the Context Bar to change font size, **Bold**, text color, or subtle highlight background (`BG`).
-
----
-
-## 10. Selecting, Moving, Group Select & Preventing Accidental Resize
-
-- **Move-Only by Default:** When you select any shape, symbol, house, or text, dragging moves it safely **without accidentally resizing it**.
-- **Resize / Rotate:** Tap the **Resize** button in the top Context Bar whenever you want to stretch or rotate the selected object. If zoomed out below `80%`, the app smoothly zooms in around the item so corner handles are easy to grab on touch screens.
-- **Group Select (Multiple Items):**
-  - Open **`⋯` → Group Select (ON)** on mobile (or hold `Shift` + click / drag a selection box on desktop).
-  - Tap multiple items to select them together.
-  - Drag **any** selected item to move the **entire group together** cleanly in one undoable step.
+1. Choose **EN**, **اردو**, or **سنڌي** in the side tools panel or mobile text tray.
+2. Tap anywhere on the map to place a label — the app automatically finds a clear nearby spot to prevent overlapping drawings.
+3. **Clean Inline Editing:** No cluttered EN/Urdu or Done buttons appear under the text box:
+   - Typing automatically detects **English (LTR)** vs **Urdu / Sindhi (RTL)** and updates direction, alignment, and font.
+   - **Tap anywhere else on the canvas** to automatically save and close the text box (empty text boxes are removed cleanly).
+4. **Upright Cross-Device Fonts (Zero Slanted Nastaliq):**
+   - **Simple (English):** Crisp built-in device font (`system-ui`, `Segoe UI`, `Roboto`, `Arial`) with `DM Sans` fallback.
+   - **اردو / سنڌي (Classic):** Straight upright `"Noto Naskh Arabic"` with pre-installed `"Noto Sans Arabic"`, `Tahoma`, `Arial` fallbacks on every phone and desktop browser.
+   - **اردو / سنڌي (Simple):** Clean upright sans-serif Arabic/Urdu/Sindhi stack.
+   - Older saved maps that referenced slanted Nastaliq automatically upgrade to upright fonts on display and export.
+5. Customize **Size**, **Bold**, **Text Color**, and subtle highlight **BG** from the Context Bar.
 
 ---
 
-## 11. Background Trace Image
+## 10. Shapes & Auto-Matched Borders
 
-Tap the **Image+ (Trace)** button in the top toolbar to load a satellite screenshot, Google Maps snapshot, or hand-drawn sketch behind your map:
+- Choose **Rectangle**, **Circle**, **Ellipse**, or **Area / Polygon**.
+- Adjust **Opacity** and pick any **Fill Color** from the sidebar or Context Bar.
+- **Automatic Matching Border:** Whenever you pick or change a fill color, the shape's outer border automatically becomes a **stronger, slightly darker shade of the same hue** for crisp, professional map contrast.
+- Selected **Area / Polygon** shapes also support dragging corners, adding points (`+` midpoint handles), and removing points (double-tap / right-click).
+
+---
+
+## 11. Selection, Group Select & Resize Handles
+
+- **Move-Only by Default:** Dragging selected items moves them safely without accidental stretching or distortion.
+- **Resize Handles Toggle (`Scaling` icon in top bar):** Turn ON whenever you want corner resize/rotate handles.
+- **Group Select Toggle (`BoxSelect` icon in top bar):** Turn ON on touch devices (or hold `Shift` + click / drag a selection box on desktop) to select and drag multiple items together in a single undoable move.
+
+---
+
+## 12. Background Trace Image
+
+Tap the **Trace Image (`Image+`)** icon on the **topmost row** to place a satellite map, Google Maps screenshot, or hand-drawn sketch behind your drawing:
 - Adjust **Opacity**, **Scale**, **Rotation**, **Lock**, and **Fit to Draw Area**.
-- Trace images are **helper guides only** and are **never included** in exported PNG, PDF, SVG, or Print outputs.
+- Trace images are guides only and are **never included** in PNG, PDF, SVG, or Print outputs.
 
 ---
 
-## 12. Undo, Redo & Eraser
+## 13. Layers, Undo/Redo & Eraser
 
-- **Undo / Redo:** Top bar arrows (or `Ctrl+Z` / `Ctrl+Y` on desktop). Every batch action (Swipe houses, Reverse Route, Group Drag) is a single undo step.
-- **Eraser Tool:** Tap **Erase** on the bottom bar and tap or swipe across any unlocked item to remove it quickly.
+- **Layers Panel (Sidebar):** Show/hide, lock/unlock, or inspect layer groups independently.
+- **Undo / Redo:** Top bar buttons (or `Ctrl+Z` / `Ctrl+Y`). Batch actions (Swipe houses, Area fill, Reverse Route, Group Drag) undo in one clean step.
+- **Eraser Tool:** Tap **Erase** and tap or swipe across any unlocked item to delete quickly.
 
 ---
 
-## 13. Pre-Export Validation & Exporting
+## 14. Pre-Export Check & Export Formats
 
-Before every **PNG**, **PDF**, **SVG**, or **Print** export, the app automatically checks your map for common mistakes:
+Before every **PNG**, **PDF**, **SVG**, or **Print** export, the **Pre-Export Check** scans every exported page for:
 - Missing **U.C**, **Team No**, or **Village** name
-- Blank page or **0 houses**
+- Blank pages or **0 houses**
 - **Duplicate** or **missing sequence** house numbers
+- **Duplicate unique symbols** — more than 1 **CVS**, **TSC**, **Start House**, or **End House**
+- **Duplicate house statuses** (multiple Start / End / CVS houses)
+- **CVS symbol missing a label** (when Page Info CVS & End House are both blank)
 - Missing **Start House** or **End House** (when 2+ houses exist)
 - Houses placed **outside the drawing area**
 
-If any issue is found, a **Pre-Export Check** dialog lists it clearly with **Cancel** (to fix it) and **Export Anyway**. If everything is clean, export runs immediately.
+Review any warnings/errors and choose **Cancel** to fix or **Export Anyway**.
 
-### Export Formats
-- **PDF (All Pages A4):** Ready-to-print multi-page A4 PDF preserving each page's Landscape/Portrait orientation.
-- **PNG (Current Page):** Crisp high-resolution image for WhatsApp sharing.
-- **SVG (Current Page):** 100% vector file (compatible with CorelDRAW / Illustrator / Inkscape) that can also be re-imported losslessly via **File → Import SVG**.
-- **JSON Backup:** Use **File → Export Project (JSON)** to save an editable backup or transfer maps to another device via **Import Project (JSON)**.
-- **Where Exports Save on Android APK:** Saved to **`Documents/RouteMapMaker/`** and opened in the Android Share sheet so you can send directly to WhatsApp, Print, or Files.
+### Supported Export Formats
+- **PDF (All Pages A4):** Multi-page print-ready PDF preserving each page's Landscape/Portrait orientation.
+- **PNG (Current Page):** Crisp high-resolution image ideal for WhatsApp sharing.
+- **SVG (Current Page):** Pure vector output compatible with CorelDRAW, Illustrator, and Inkscape — supports lossless re-import via **File → Import SVG**.
+- **JSON Backup:** Full editable backup via **File → Export Project (JSON)** / **Import Project (JSON)**.
+- **Android APK Storage:** Exports save to **`Documents/RouteMapMaker/`** and open the native Share sheet automatically.
 
 ---
 
-## 14. Quick Troubleshooting
+## 15. PWA Install, App Icons & Android
 
-- **Can't move an item?** Check if the item or its Layer group is **Locked** (padlock icon in Context Bar or Layers tab).
-- **Can't drag handles on a small phone?** Tap **Resize** in the Context Bar — the canvas will zoom in to `95%` automatically.
-- **Houses not snapping to road?** Make sure **`⋯` → Snap to Street** is **ON**, and the road/street is drawn with the **Road** or **Street** line tool.
-- **Footprint arrows missing or pointing backward?** Turn **FootPrint: ON** inside the House tray, or tap **`⋯` → Reverse Route** to flip route direction cleanly.
-- **Need to keep a backup before reinstalling?** Always run **File → Export Project (JSON)** first.
+- Install directly from your browser using the **Install** button (or **Add to Home Screen** on iOS Safari).
+- Both the **app icon** and **PWA icons** (`192×192`, `512×512`, `maskable-512×512`, `180×180`) use a bold, high-contrast map design featuring **2 houses, a winding road, a school, a tree, and a prominent red location pin** for instant visibility in mobile app drawers.
+- Regenerate all PNG and Capacitor Android assets anytime with `npm run icons` (after installing `sharp`).
+
+---
+
+## 16. Troubleshooting
+
+- **Can't draw while the side tools panel is open?** On tablet and phone screens, the panel floats cleanly without blocking the canvas — draw right next to it or toggle it closed anytime with the menu button.
+- **Can't move or edit an object?** Check whether the object or its Layer group is **Locked**.
+- **Line needs a smoother curve or fewer bends?** Select the line, tap **`+`** midpoint handles (or **`+Pt`**) to add points, drag any middle point to reshape, and double-tap a point (or **`−Pt`**) to remove it.
+- **CVS symbol text isn't updating?** Edit the **CVS** (or **End House**) field in **Page Info** — the CVS symbol updates automatically.
+- **Need to back up before clearing browser data or reinstalling?** Run **File → Export Project (JSON)** first.

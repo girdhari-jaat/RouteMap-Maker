@@ -1,4 +1,9 @@
-import { getPageLayout, getPageOrientation } from '../constants/template';
+import {
+  UNIQUE_PAGE_SYMBOLS,
+  getAutoCvsLabel,
+  getPageLayout,
+  getPageOrientation,
+} from '../constants/template';
 import {
   HouseObject,
   LineObject,
@@ -73,6 +78,30 @@ export function validateMapPage(page: MapPage): ValidationIssue[] {
     push('warning', 'missing-village', 'Village / Area name is missing');
   }
 
+  // Unique-per-page symbol checks (CVS, TSC, Start House, End House)
+  const symbolCounts = new Map<string, number>();
+  for (const obj of page.objects) {
+    if (obj.type === 'symbol' && UNIQUE_PAGE_SYMBOLS[obj.symbolKind]) {
+      symbolCounts.set(obj.symbolKind, (symbolCounts.get(obj.symbolKind) || 0) + 1);
+    }
+  }
+  for (const [kind, label] of Object.entries(UNIQUE_PAGE_SYMBOLS)) {
+    const count = symbolCounts.get(kind) || 0;
+    if (count > 1 && label) {
+      push(
+        'error',
+        `dup-sym-${kind}`,
+        `Multiple ${label} symbols (${count}) on page — only 1 allowed`
+      );
+    }
+  }
+  const cvsSymbol = page.objects.find(
+    (o): o is SymbolObject => o.type === 'symbol' && o.symbolKind === 'cvs'
+  );
+  if (cvsSymbol && !cvsSymbol.label?.trim() && !getAutoCvsLabel(page.fields)) {
+    push('warning', 'cvs-no-label', 'CVS symbol has no label (fill CVS or End House in Page Info)');
+  }
+
   const houses = page.objects.filter((o): o is HouseObject => o.type === 'house');
   if (houses.length === 0) {
     push('warning', 'no-houses', 'No houses placed on this page');
@@ -111,14 +140,24 @@ export function validateMapPage(page: MapPage): ValidationIssue[] {
     }
   }
 
-  // Start / End house checks when ≥ 2 houses exist
+  // Start / End / CVS house checks
+  const startHouses = houses.filter((h) => h.status === 'start');
+  const endHouses = houses.filter((h) => h.status === 'end');
+  const cvsHouses = houses.filter((h) => h.status === 'cvs');
+  if (startHouses.length > 1) {
+    push('error', 'dup-start', `Multiple Start Houses (${startHouses.length}) marked — only 1 allowed`);
+  }
+  if (endHouses.length > 1) {
+    push('error', 'dup-end', `Multiple End Houses (${endHouses.length}) marked — only 1 allowed`);
+  }
+  if (cvsHouses.length > 1) {
+    push('error', 'dup-cvs-house', `Multiple CVS houses (${cvsHouses.length}) marked — only 1 allowed`);
+  }
   if (houses.length >= 2) {
-    const hasStart = houses.some((h) => h.status === 'start');
-    const hasEnd = houses.some((h) => h.status === 'end');
-    if (!hasStart) {
+    if (startHouses.length === 0) {
       push('warning', 'no-start', 'No Start House marked');
     }
-    if (!hasEnd) {
+    if (endHouses.length === 0) {
       push('warning', 'no-end', 'No End House marked');
     }
   }

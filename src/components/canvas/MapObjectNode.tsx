@@ -41,6 +41,8 @@ interface MapObjectNodeProps {
   onTransformEnd: (obj: MapObject, node: Konva.Node) => void;
   onContextMenu: (obj: MapObject, clientX: number, clientY: number) => void;
   onVertexDrag: (id: string, vertexIndex: number, x: number, y: number, commit: boolean) => void;
+  onVertexInsert?: (id: string, afterIndex: number, x: number, y: number) => void;
+  onVertexDelete?: (id: string, vertexIndex: number) => void;
   onDeleteFootprint?: (obj: LineObject) => void;
   flipLabelAbove?: boolean;
   settlementCountLabel?: string;
@@ -61,6 +63,8 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
     onTransformEnd,
     onContextMenu,
     onVertexDrag,
+    onVertexInsert,
+    onVertexDelete,
     onDeleteFootprint,
     flipLabelAbove = false,
     settlementCountLabel,
@@ -221,7 +225,7 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
             fill={t.fill}
             align={box.resolvedAlign}
             width={box.textWidth}
-            lineHeight={box.isUrdu ? 1.65 : 1.25}
+            lineHeight={box.isUrdu ? 1.45 : 1.25}
             padding={2}
           />
           {isSelected && (
@@ -388,8 +392,8 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
               fontStyle="bold"
               fontFamily={
                 isUrdu
-                  ? '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif'
-                  : '"DM Sans", sans-serif'
+                  ? '"Noto Naskh Arabic", "Noto Sans Arabic", Tahoma, Arial, system-ui, sans-serif'
+                  : '"DM Sans", system-ui, -apple-system, sans-serif'
               }
               fill="#111827"
               align="center"
@@ -414,25 +418,102 @@ export const MapObjectNode: React.FC<MapObjectNodeProps> = React.memo(
         : null;
 
       const vertexHandles: React.ReactNode[] = [];
-      if (
-        isSingleSelected &&
-        isSelectMode &&
-        !l.locked &&
-        l.lineKind !== 'arrow_line' &&
-        l.lineKind !== 'double_arrow'
-      ) {
+      if (isSingleSelected && isSelectMode && !l.locked && l.points.length >= 4) {
+        const pointCount = Math.floor(l.points.length / 2);
+        const segCount = l.closed ? pointCount : pointCount - 1;
+
+        // Midpoint '+' handles to insert new vertices along any segment
+        if (onVertexInsert) {
+          for (let i = 0; i < segCount; i += 1) {
+            const nextIdx = (i + 1) % pointCount;
+            const x1 = l.points[i * 2];
+            const y1 = l.points[i * 2 + 1];
+            const x2 = l.points[nextIdx * 2];
+            const y2 = l.points[nextIdx * 2 + 1];
+            if (Math.hypot(x2 - x1, y2 - y1) < 22) continue;
+            const mx = (x1 + x2) / 2;
+            const my = (y1 + y2) / 2;
+            const insertPt = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent>) => {
+              e.cancelBubble = true;
+              onVertexInsert(l.id, i, mx, my);
+            };
+            vertexHandles.push(
+              <Group
+                key={`mid-${i}`}
+                x={mx}
+                y={my}
+                onClick={insertPt}
+                onTap={insertPt}
+                onMouseDown={(e) => {
+                  e.cancelBubble = true;
+                }}
+                onTouchStart={(e) => {
+                  e.cancelBubble = true;
+                }}
+              >
+                <Circle radius={10} fill="rgba(0,0,0,0.01)" />
+                <Circle
+                  radius={5.5}
+                  fill="#eff6ff"
+                  stroke="#2563eb"
+                  strokeWidth={1.3}
+                  opacity={0.92}
+                />
+                <Line
+                  points={[-2.6, 0, 2.6, 0]}
+                  stroke="#1d4ed8"
+                  strokeWidth={1.4}
+                  lineCap="round"
+                  listening={false}
+                />
+                <Line
+                  points={[0, -2.6, 0, 2.6]}
+                  stroke="#1d4ed8"
+                  strokeWidth={1.4}
+                  lineCap="round"
+                  listening={false}
+                />
+              </Group>
+            );
+          }
+        }
+
+        // Draggable vertex handles (double-click / double-tap / right-click removes point when > 2)
         for (let i = 0; i < l.points.length; i += 2) {
           const vi = i / 2;
+          const isEnd = vi === 0 || vi === pointCount - 1;
+          const removePt = (e: Konva.KonvaEventObject<MouseEvent | TouchEvent | PointerEvent>) => {
+            if (!onVertexDelete || pointCount <= 2) return;
+            e.evt.preventDefault?.();
+            e.cancelBubble = true;
+            onVertexDelete(l.id, vi);
+          };
           vertexHandles.push(
             <Circle
-              key={vi}
+              key={`v-${vi}`}
               x={l.points[i]}
               y={l.points[i + 1]}
-              radius={6}
-              fill="#ffffff"
+              radius={isEnd ? 6.5 : 5.8}
+              hitStrokeWidth={12}
+              fill={isEnd ? '#ffffff' : '#dbeafe'}
               stroke="#1d4ed8"
               strokeWidth={2}
               draggable
+              onMouseDown={(e) => {
+                e.cancelBubble = true;
+              }}
+              onTouchStart={(e) => {
+                e.cancelBubble = true;
+              }}
+              onClick={(e) => {
+                e.cancelBubble = true;
+              }}
+              onTap={(e) => {
+                e.cancelBubble = true;
+              }}
+              onDblClick={removePt}
+              onDblTap={removePt}
+              onContextMenu={removePt}
               onDragStart={(e) => {
                 e.cancelBubble = true;
               }}

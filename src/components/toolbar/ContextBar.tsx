@@ -11,10 +11,13 @@ import {
   Unlock,
 } from 'lucide-react';
 import {
+  LATIN_FONT,
   LINE_PRESETS,
   MAP_SWATCHES,
   SYMBOL_LIBRARY,
   TEXT_BG_SWATCHES,
+  UPRIGHT_RTL_FONT,
+  deriveShapeStrokeColor,
 } from '../../constants/template';
 import {
   HouseObject,
@@ -312,8 +315,6 @@ export const ContextBar: React.FC = () => {
                   className="px-1.5 mobile-portrait:px-1 py-0.5 border border-slate-300 rounded bg-white text-slate-800"
                 >
                   <option value="normal">Normal</option>
-                  <option value="start">Start House</option>
-                  <option value="end">End House</option>
                   <option value="refusal">Refusal</option>
                   <option value="locked">Locked</option>
                   <option value="cvs">CVS</option>
@@ -379,22 +380,28 @@ export const ContextBar: React.FC = () => {
                   B
                 </button>
                 <button
-                  onClick={() =>
+                  onClick={() => {
+                    const curLang = t.language || (t.direction === 'rtl' ? 'ur' : 'en');
+                    const nextLang: 'en' | 'ur' | 'sd' =
+                      curLang === 'en' ? 'ur' : curLang === 'ur' ? 'sd' : 'en';
                     updateObject(
                       t.id,
                       {
-                        direction: t.direction === 'rtl' ? 'ltr' : 'rtl',
-                        fontFamily:
-                          t.direction === 'rtl'
-                            ? '"DM Sans", sans-serif'
-                            : '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif',
+                        language: nextLang,
+                        direction: nextLang === 'en' ? 'ltr' : 'rtl',
+                        align: nextLang === 'en' ? 'left' : 'right',
+                        fontFamily: nextLang === 'en' ? LATIN_FONT : UPRIGHT_RTL_FONT,
                       },
                       true
-                    )
-                  }
+                    );
+                  }}
                   className="px-1.5 mobile-portrait:px-1 py-0.5 rounded border border-slate-300 text-slate-700 hover:bg-slate-50 cursor-pointer whitespace-nowrap"
                 >
-                  {t.direction === 'rtl' ? 'اردو' : 'EN'}
+                  {(t.language || (t.direction === 'rtl' ? 'ur' : 'en')) === 'sd'
+                    ? 'سنڌي'
+                    : t.direction === 'rtl'
+                      ? 'اردو'
+                      : 'EN'}
                 </button>
                 <div className="flex items-center gap-[3px] mobile-portrait:gap-0.5 mobile-portrait:ml-auto">
                   <span className="text-[10px] font-semibold text-slate-500">BG</span>
@@ -519,6 +526,61 @@ export const ContextBar: React.FC = () => {
                       End →
                     </button>
                   </>
+                )}
+                {!l.locked && (
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const pts = l.points;
+                        const count = Math.floor(pts.length / 2);
+                        if (count < 2) return;
+                        // Split the longest segment at its midpoint
+                        let bestIdx = 0;
+                        let bestLen = -1;
+                        const segs = l.closed ? count : count - 1;
+                        for (let i = 0; i < segs; i += 1) {
+                          const ni = (i + 1) % count;
+                          const len = Math.hypot(
+                            pts[ni * 2] - pts[i * 2],
+                            pts[ni * 2 + 1] - pts[i * 2 + 1]
+                          );
+                          if (len > bestLen) {
+                            bestLen = len;
+                            bestIdx = i;
+                          }
+                        }
+                        const ni = (bestIdx + 1) % count;
+                        const mx = (pts[bestIdx * 2] + pts[ni * 2]) / 2;
+                        const my = (pts[bestIdx * 2 + 1] + pts[ni * 2 + 1]) / 2;
+                        const nextPts = [...pts];
+                        nextPts.splice((bestIdx + 1) * 2, 0, mx, my);
+                        updateObject(l.id, { points: nextPts }, true);
+                      }}
+                      className="px-1.5 py-0.5 rounded border border-blue-300 bg-blue-50 text-blue-700 font-semibold hover:bg-blue-100 cursor-pointer whitespace-nowrap"
+                      title="Add point on longest segment (or tap + on line)"
+                    >
+                      +Pt
+                    </button>
+                    <button
+                      type="button"
+                      disabled={l.points.length <= 4}
+                      onClick={() => {
+                        const pts = l.points;
+                        if (pts.length <= 4) return;
+                        // Remove the last interior point when >=3 points exist
+                        const count = Math.floor(pts.length / 2);
+                        const removeIdx = count >= 3 ? count - 2 : count - 1;
+                        const nextPts = [...pts];
+                        nextPts.splice(removeIdx * 2, 2);
+                        updateObject(l.id, { points: nextPts }, true);
+                      }}
+                      className="px-1.5 py-0.5 rounded border border-slate-300 bg-white text-slate-700 font-semibold hover:bg-slate-50 disabled:opacity-35 disabled:pointer-events-none cursor-pointer whitespace-nowrap"
+                      title="Remove a middle point (or double-tap any point)"
+                    >
+                      −Pt
+                    </button>
+                  </div>
                 )}
               </div>
               <div className="contents mobile-portrait:flex mobile-portrait:items-center mobile-portrait:justify-between mobile-portrait:gap-2 mobile-portrait:w-full">
@@ -663,7 +725,13 @@ export const ContextBar: React.FC = () => {
                   {MAP_SWATCHES.slice(0, 10).map((c) => (
                     <button
                       key={c}
-                      onClick={() => updateObject(sh.id, { fill: c }, true)}
+                      onClick={() =>
+                        updateObject(
+                          sh.id,
+                          { fill: c, stroke: deriveShapeStrokeColor(c) },
+                          true
+                        )
+                      }
                       className={`w-4 h-4 mobile-portrait:w-[15px] mobile-portrait:h-[15px] rounded-sm border cursor-pointer shrink-0 ${
                         sh.fill === c
                           ? 'border-blue-600 ring-1 ring-blue-400'

@@ -87,14 +87,14 @@ async function main() {
     maskableSvg,
     512,
     path.join(publicDir, 'pwa-maskable-512x512.png'),
-    { r: 240, g: 253, b: 244 }
+    { r: 232, g: 247, b: 238 }
   );
   await renderPng(
     sharp,
     maskableSvg,
     180,
     path.join(publicDir, 'apple-touch-icon.png'),
-    { r: 240, g: 253, b: 244 }
+    { r: 232, g: 247, b: 238 }
   );
 
   console.log('Generating Capacitor Android resource assets...');
@@ -103,7 +103,7 @@ async function main() {
     maskableSvg,
     1024,
     path.join(resourcesDir, 'icon-only.png'),
-    { r: 240, g: 253, b: 244 }
+    { r: 232, g: 247, b: 238 }
   );
   await renderPng(
     sharp,
@@ -116,14 +116,14 @@ async function main() {
       width: 1024,
       height: 1024,
       channels: 4,
-      background: '#f0fdf4',
+      background: '#e8f7ee',
     },
   })
     .png({ compressionLevel: 9 })
     .toFile(path.join(resourcesDir, 'icon-background.png'));
   console.log('  generated resources/icon-background.png (1024x1024)');
 
-  await generateSplash(sharp, iconSvg, path.join(resourcesDir, 'splash.png'), '#f0fdf4');
+  await generateSplash(sharp, iconSvg, path.join(resourcesDir, 'splash.png'), '#e8f7ee');
   await generateSplash(sharp, iconSvg, path.join(resourcesDir, 'splash-dark.png'), '#0f172a');
 
   console.log('Done! Run `npx @capacitor/assets generate --android` to update android/ mipmaps.');

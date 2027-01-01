@@ -1,10 +1,14 @@
 import { create } from 'zustand';
 import {
   DEFAULT_TEMPLATE_FIELDS,
+  LATIN_FONT,
   LEGEND_ITEMS,
   LINE_PRESETS,
   MAP_SWATCHES,
   SYMBOL_LIBRARY,
+  UNIQUE_PAGE_SYMBOLS,
+  deriveShapeStrokeColor,
+  getAutoCvsLabel,
   getPageLayout,
   getPageLegendItems,
   getPageOrientation,
@@ -34,6 +38,7 @@ import {
   ShapeKind,
   ShapeSettings,
   SymbolKind,
+  SymbolObject,
   TemplateFields,
   TemplateOffsets,
   TextSettings,
@@ -563,10 +568,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   textSettings: {
     fontSize: 15,
-    fontFamily: '"DM Sans", sans-serif',
+    fontFamily: LATIN_FONT,
     fontStyle: 'bold',
     fill: '#111827',
     direction: 'ltr',
+    language: 'en',
     align: 'left',
     showBackground: false,
     backgroundColor: '#ffffff',
@@ -753,7 +759,11 @@ export const useEditorStore = create<EditorState>((set, get) => ({
           : {}),
         toolMode: 'SHAPE',
         activeShapeKind: kind,
-        shapeSettings: { kind, ...defaults },
+        shapeSettings: {
+          kind,
+          ...defaults,
+          stroke: deriveShapeStrokeColor(defaults.fill),
+        },
         editingTextId: null,
       };
     });
@@ -766,7 +776,15 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     set((s) => ({ lineSettings: { ...s.lineSettings, ...patch } })),
 
   updateShapeSettings: (patch) =>
-    set((s) => ({ shapeSettings: { ...s.shapeSettings, ...patch } })),
+    set((s) => ({
+      shapeSettings: {
+        ...s.shapeSettings,
+        ...patch,
+        ...(patch.fill !== undefined && patch.stroke === undefined
+          ? { stroke: deriveShapeStrokeColor(patch.fill) }
+          : {}),
+      },
+    })),
 
   updateHouseSettings: (patch) => {
     set((s) => {
@@ -1142,11 +1160,19 @@ export const useEditorStore = create<EditorState>((set, get) => ({
     set((s) => ({
       project: {
         ...s.project,
-        pages: s.project.pages.map((p) =>
-          syncAll || p.id === s.project.activePageId
-            ? { ...p, fields: { ...p.fields, [field]: value } }
-            : p
-        ),
+        pages: s.project.pages.map((p) => {
+          if (!syncAll && p.id !== s.project.activePageId) return p;
+          const nextFields = { ...p.fields, [field]: value };
+          const nextObjects =
+            field === 'cvsLabel' || field === 'endHouseLabel'
+              ? p.objects.map((o) =>
+                  o.type === 'symbol' && o.symbolKind === 'cvs'
+                    ? { ...o, label: getAutoCvsLabel(nextFields) }
+                    : o
+                )
+              : p.objects;
+          return { ...p, fields: nextFields, objects: nextObjects };
+        }),
       },
     }));
     scheduleSave(get);
@@ -1385,12 +1411,27 @@ export const useEditorStore = create<EditorState>((set, get) => ({
 
   addObject: (obj, recordHistory = true) => {
     const state = get();
+    const activePage = getActivePage(state.project);
+    if (obj.type === 'symbol') {
+      const uniqueName = UNIQUE_PAGE_SYMBOLS[obj.symbolKind];
+      if (
+        uniqueName &&
+        activePage.objects.some((o) => o.type === 'symbol' && o.symbolKind === obj.symbolKind)
+      ) {
+        state.showToast(`Only 1 ${uniqueName} allowed per page`);
+        return;
+      }
+    }
+    const nextObj =
+      obj.type === 'symbol' && obj.symbolKind === 'cvs'
+        ? { ...obj, label: getAutoCvsLabel(activePage.fields) }
+        : obj;
     if (recordHistory) state.pushHistorySnapshot();
     set((s) => ({
       project: {
         ...s.project,
         pages: s.project.pages.map((p) =>
-          p.id === s.project.activePageId ? { ...p, objects: [...p.objects, obj] } : p
+          p.id === s.project.activePageId ? { ...p, objects: [...p.objects, nextObj] } : p
         ),
       },
     }));
@@ -1792,7 +1833,24 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       ...Array.from(usedNumbers)
     );
 
-    const copies: MapObject[] = targets.map((orig) => {
+    const existingUniqueKinds = new Set<string>(
+      page.objects
+        .filter((o): o is SymbolObject => o.type === 'symbol' && Boolean(UNIQUE_PAGE_SYMBOLS[o.symbolKind]))
+        .map((o) => o.symbolKind)
+    );
+    const filteredTargets = targets.filter((orig) => {
+      if (orig.type === 'symbol' && UNIQUE_PAGE_SYMBOLS[orig.symbolKind]) {
+        if (existingUniqueKinds.has(orig.symbolKind)) return false;
+        existingUniqueKinds.add(orig.symbolKind);
+      }
+      return true;
+    });
+    if (filteredTargets.length < targets.length) {
+      state.showToast('Skipped duplicate CVS / TSC / Start / End House symbol');
+    }
+    if (filteredTargets.length === 0) return;
+
+    const copies: MapObject[] = filteredTargets.map((orig) => {
       const cloned = JSON.parse(JSON.stringify(orig)) as MapObject;
       cloned.id = generateId(cloned.type);
       cloned.x += 18;
@@ -1857,7 +1915,27 @@ export const useEditorStore = create<EditorState>((set, get) => ({
       ...Array.from(usedNumbers)
     );
 
-    const copies = cloneObjects(state.clipboard).map((o) => {
+    const existingUniqueKinds = new Set<string>(
+      page.objects
+        .filter(
+          (o): o is SymbolObject =>
+            o.type === 'symbol' && Boolean(UNIQUE_PAGE_SYMBOLS[o.symbolKind])
+        )
+        .map((o) => o.symbolKind)
+    );
+    const filteredClipboard = state.clipboard.filter((orig) => {
+      if (orig.type === 'symbol' && UNIQUE_PAGE_SYMBOLS[orig.symbolKind]) {
+        if (existingUniqueKinds.has(orig.symbolKind)) return false;
+        existingUniqueKinds.add(orig.symbolKind);
+      }
+      return true;
+    });
+    if (filteredClipboard.length < state.clipboard.length) {
+      state.showToast('Skipped duplicate CVS / TSC / Start / End House symbol');
+    }
+    if (filteredClipboard.length === 0) return;
+
+    const copies = cloneObjects(filteredClipboard).map((o) => {
       o.id = generateId(o.type);
       o.x += 22;
       o.y += 22;

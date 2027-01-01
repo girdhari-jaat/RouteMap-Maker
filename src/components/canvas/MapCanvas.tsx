@@ -24,7 +24,11 @@ import { Check, Minus, Plus, Undo2, X } from 'lucide-react';
 import {
   DIRECTION_OPTIONS,
   GRID_SIZE,
+  LATIN_FONT,
   SYMBOL_LIBRARY,
+  UNIQUE_PAGE_SYMBOLS,
+  UPRIGHT_RTL_FONT,
+  getAutoCvsLabel,
   getDashArray,
   getPageLayout,
 } from '../../constants/template';
@@ -64,8 +68,10 @@ import {
   snapPointToNearestStreet,
 } from '../../utils/mapTools';
 import {
+  RTL_SCRIPT_RE,
   applyCapitalizeWithCursor,
   capitalizeTextWords,
+  resolveTextFontFamily,
 } from '../../utils/text';
 import { MasterTemplateLayer } from './MasterTemplateLayer';
 import { MapObjectNode } from './MapObjectNode';
@@ -1126,6 +1132,25 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     const clickedEmpty =
       e.target === e.target.getStage() || e.target.name() === 'draw-bg';
 
+    // Auto-save (or remove if empty) and close active inline text box when tapping anywhere else on the canvas
+    if (editingTextId) {
+      const prev = activePage.objects.find((o) => o.id === editingTextId);
+      if (prev && prev.type === 'text') {
+        if (!prev.text.trim()) {
+          deleteById(editingTextId);
+        } else {
+          const formatted = capitalizeTextWords(prev.text);
+          if (formatted !== prev.text) {
+            updateObject(prev.id, { text: formatted }, false);
+          }
+        }
+      }
+      setEditingTextId(null);
+      if (toolMode !== 'SELECT' || clickedEmpty) {
+        return;
+      }
+    }
+
     // On touch screens, dragging empty canvas in SELECT mode pans the map unless Group Select lasso is ON
     if ('touches' in e.evt && toolMode === 'SELECT' && clickedEmpty && !groupSelectMode) {
       const t = e.evt.touches[0];
@@ -1215,6 +1240,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         fill: textSettings.fill,
         align: textSettings.align,
         direction: textSettings.direction,
+        language: textSettings.language,
         width: 170,
         backgroundColor: textSettings.backgroundColor,
         showBackground: textSettings.showBackground,
@@ -1264,15 +1290,28 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
 
     // ========== CONTINUOUS SYMBOL TOOL ==========
     if (toolMode === 'SYMBOL') {
+      const uniqueName = UNIQUE_PAGE_SYMBOLS[activeSymbolKind];
+      if (uniqueName) {
+        const existingSym = activePage.objects.find(
+          (o): o is SymbolObject => o.type === 'symbol' && o.symbolKind === activeSymbolKind
+        );
+        if (existingSym) {
+          setSelectedIds([existingSym.id]);
+          showToast(`Only 1 ${uniqueName} allowed per page`);
+          return;
+        }
+      }
       const meta = SYMBOL_LIBRARY.find((m) => m.kind === activeSymbolKind);
       const symSize = activeSymbolSize || meta?.defaultSize || 28;
       const sp = clampToDrawArea(sx, sy, symSize / 2);
-      const defaultBadgePrefix =
-        activeSymbolKind === 'transit_point'
-          ? 'T-'
-          : activeSymbolKind === 'aic_point'
-            ? 'AIC-'
-            : '';
+      const defaultLabel =
+        activeSymbolKind === 'cvs'
+          ? getAutoCvsLabel(activePage.fields)
+          : activeSymbolKind === 'transit_point'
+            ? 'T-'
+            : activeSymbolKind === 'aic_point'
+              ? 'AIC-'
+              : '';
       const sym: SymbolObject = {
         id: generateId('sym'),
         type: 'symbol',
@@ -1280,7 +1319,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         x: sp.x,
         y: sp.y,
         size: symSize,
-        label: defaultBadgePrefix,
+        label: defaultLabel,
         labelFontSize: 11,
         labelDirection: 'ltr',
         rotation: 0,
@@ -2101,6 +2140,44 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
     [activePage.objects, activePage.id, pushHistorySnapshot, snapValue, clampToDrawArea, updateObject]
   );
 
+  const handleVertexInsert = useCallback(
+    (id: string, afterIndex: number, vx: number, vy: number) => {
+      const obj = activePage.objects.find((o) => o.id === id);
+      if (!obj || (obj.type !== 'line' && !(obj.type === 'shape' && obj.shapeKind === 'polygon'))) {
+        return;
+      }
+      const pts = obj.points;
+      if (!Array.isArray(pts) || pts.length < 4) return;
+      const nextPoints = [...pts];
+      const insertAt = Math.min(nextPoints.length, (afterIndex + 1) * 2);
+      nextPoints.splice(insertAt, 0, vx, vy);
+      updateObject(id, { points: nextPoints }, true);
+      showToast('Point added — drag to reposition');
+    },
+    [activePage.objects, updateObject, showToast]
+  );
+
+  const handleVertexDelete = useCallback(
+    (id: string, vertexIndex: number) => {
+      const obj = activePage.objects.find((o) => o.id === id);
+      if (!obj || (obj.type !== 'line' && !(obj.type === 'shape' && obj.shapeKind === 'polygon'))) {
+        return;
+      }
+      const pts = obj.points;
+      if (!Array.isArray(pts)) return;
+      const minLen = obj.type === 'line' ? 4 : 6;
+      if (pts.length <= minLen) {
+        showToast(obj.type === 'line' ? 'Line needs at least 2 points' : 'Area needs at least 3 points');
+        return;
+      }
+      const nextPoints = [...pts];
+      nextPoints.splice(vertexIndex * 2, 2);
+      updateObject(id, { points: nextPoints }, true);
+      showToast('Point removed');
+    },
+    [activePage.objects, updateObject, showToast]
+  );
+
   // Subtle drawing area grid lines clipped to DRAW_AREA (only visible on screen, never exported)
   const gridLines = useMemo(() => {
     if (!showGrid) return null;
@@ -2293,6 +2370,8 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                 onTransformEnd={handleObjTransformEnd}
                 onContextMenu={handleObjContextMenu}
                 onVertexDrag={handleVertexDrag}
+                onVertexInsert={handleVertexInsert}
+                onVertexDelete={handleVertexDelete}
                 onDeleteFootprint={handleDeleteFootprint}
                 flipLabelAbove={flipAbove}
                 settlementCountLabel={sCount}
@@ -2976,17 +3055,59 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         </div>
       )}
 
-      {/* Inline Text Editor Overlay (Supports Urdu RTL & Mobile Keyboard) */}
+      {/* Inline Text Editor Overlay (Supports English, Urdu, Sindhi & Mobile Keyboard) */}
       {editingTextObj && (() => {
+        const isRtl =
+          editingTextObj.direction === 'rtl' || RTL_SCRIPT_RE.test(editingTextObj.text);
+        const editorFont = resolveTextFontFamily(editingTextObj.fontFamily, isRtl);
         const editorWidth = Math.max(150, Math.min(280, editingTextObj.width * zoom));
         const maxLeft =
           viewportSize.width > 0
             ? Math.max(8, viewportSize.width - editorWidth - 12)
             : Infinity;
         const maxTop =
-          viewportSize.height > 0 ? Math.max(8, viewportSize.height - 135) : Infinity;
+          viewportSize.height > 0 ? Math.max(8, viewportSize.height - 95) : Infinity;
         const editorLeft = Math.min(maxLeft, Math.max(8, editingTextObj.x * zoom + panX));
         const editorTop = Math.min(maxTop, Math.max(8, editingTextObj.y * zoom + panY));
+        const applyAutoScript = (val: string) => {
+          const hasRtl = RTL_SCRIPT_RE.test(val);
+          const hasLatin = /[A-Za-z]/.test(val);
+          let nextDir = editingTextObj.direction;
+          let nextFont = editorFont;
+          let nextAlign = editingTextObj.align;
+          let nextLang = editingTextObj.language;
+          if (hasRtl) {
+            nextDir = 'rtl';
+            nextFont = resolveTextFontFamily(editingTextObj.fontFamily, true);
+            if (!nextFont.includes('Arabic') && !nextFont.includes('Tahoma')) {
+              nextFont = UPRIGHT_RTL_FONT;
+            }
+            if (nextAlign === 'left') nextAlign = 'right';
+            if (!nextLang || nextLang === 'en') nextLang = 'ur';
+          } else if (hasLatin) {
+            nextDir = 'ltr';
+            if (
+              editingTextObj.fontFamily.includes('Arabic') ||
+              editingTextObj.fontFamily.includes('Nastaliq') ||
+              editingTextObj.fontFamily.includes('Tahoma')
+            ) {
+              nextFont = LATIN_FONT;
+            }
+            if (nextAlign === 'right') nextAlign = 'left';
+            nextLang = 'en';
+          }
+          updateObject(
+            editingTextObj.id,
+            {
+              text: val,
+              direction: nextDir,
+              fontFamily: nextFont,
+              align: nextAlign,
+              language: nextLang,
+            },
+            false
+          );
+        };
         return (
         <div
           className="absolute z-30 no-print"
@@ -2997,54 +3118,29 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
         >
           <textarea
             ref={textInputRef}
-            dir={editingTextObj.direction}
+            dir={isRtl ? 'rtl' : 'ltr'}
             autoCapitalize="words"
             value={editingTextObj.text}
             placeholder={
-              editingTextObj.direction === 'rtl' ? 'یہاں لکھیں...' : 'Type text...'
+              editingTextObj.language === 'sd'
+                ? 'هتي لکو...'
+                : editingTextObj.direction === 'rtl'
+                  ? 'یہاں لکھیں...'
+                  : 'Type text...'
             }
             onChange={(e) => {
               const target = e.currentTarget;
               const rawVal = target.value;
               const isComposing = (e.nativeEvent as InputEvent).isComposing;
-              const updateText = (val: string) => {
-                const isUrdu = /[\u0600-\u06FF\u0750-\u077F]/.test(val);
-                updateObject(
-                  editingTextObj.id,
-                  {
-                    text: val,
-                    direction: isUrdu ? 'rtl' : editingTextObj.direction,
-                    fontFamily:
-                      isUrdu && !editingTextObj.fontFamily.includes('Urdu')
-                        ? '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif'
-                        : editingTextObj.fontFamily,
-                  },
-                  false
-                );
-              };
               if (isComposing) {
-                updateText(rawVal);
+                applyAutoScript(rawVal);
               } else {
-                applyCapitalizeWithCursor(target, rawVal, updateText);
+                applyCapitalizeWithCursor(target, rawVal, applyAutoScript);
               }
             }}
             onCompositionEnd={(e) => {
               const target = e.currentTarget;
-              applyCapitalizeWithCursor(target, target.value, (val) => {
-                const isUrdu = /[\u0600-\u06FF\u0750-\u077F]/.test(val);
-                updateObject(
-                  editingTextObj.id,
-                  {
-                    text: val,
-                    direction: isUrdu ? 'rtl' : editingTextObj.direction,
-                    fontFamily:
-                      isUrdu && !editingTextObj.fontFamily.includes('Urdu')
-                        ? '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif'
-                        : editingTextObj.fontFamily,
-                  },
-                  false
-                );
-              });
+              applyCapitalizeWithCursor(target, target.value, applyAutoScript);
             }}
             onKeyDown={(e) => {
               if (e.key === 'Escape') {
@@ -3056,7 +3152,7 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
             onBlur={commitTextEdit}
             style={{
               fontSize: `${Math.max(13, editingTextObj.fontSize * zoom)}px`,
-              fontFamily: editingTextObj.fontFamily,
+              fontFamily: editorFont,
               fontWeight: editingTextObj.fontStyle.includes('bold') ? 700 : 400,
               fontStyle: editingTextObj.fontStyle.includes('italic') ? 'italic' : 'normal',
               color: editingTextObj.fill,
@@ -3064,44 +3160,12 @@ export const MapCanvas = forwardRef<MapCanvasHandle>((_, ref) => {
                 ? editingTextObj.backgroundColor || '#ffffff'
                 : 'rgba(255, 255, 255, 0.95)',
               width: `${Math.max(150, editingTextObj.width * zoom)}px`,
-              minHeight: `${Math.max(38, editingTextObj.fontSize * zoom * 2.2)}px`,
-              textAlign: editingTextObj.direction === 'rtl' ? 'right' : editingTextObj.align,
-              lineHeight: editingTextObj.direction === 'rtl' ? 1.7 : 1.3,
+              minHeight: `${Math.max(38, editingTextObj.fontSize * zoom * 2.1)}px`,
+              textAlign: isRtl ? 'right' : editingTextObj.align,
+              lineHeight: isRtl ? 1.45 : 1.3,
             }}
             className="border-2 border-blue-600 rounded px-2 py-1 shadow-lg outline-none resize"
           />
-          <div className="flex items-center gap-1 mt-1">
-            <button
-              onTouchStart={(e) => e.preventDefault()}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                updateObject(
-                  editingTextObj.id,
-                  {
-                    direction: editingTextObj.direction === 'rtl' ? 'ltr' : 'rtl',
-                    fontFamily:
-                      editingTextObj.direction === 'rtl'
-                        ? '"DM Sans", sans-serif'
-                        : '"Noto Nastaliq Urdu", "Noto Sans Arabic", serif',
-                  },
-                  false
-                );
-              }}
-              className="px-2 py-0.5 text-[11px] font-medium bg-white border border-slate-300 rounded shadow-sm text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              {editingTextObj.direction === 'rtl' ? 'Switch EN' : 'اردو RTL'}
-            </button>
-            <button
-              onTouchStart={(e) => e.preventDefault()}
-              onMouseDown={(e) => {
-                e.preventDefault();
-                commitTextEdit();
-              }}
-              className="px-2.5 py-0.5 text-[11px] font-semibold bg-blue-600 text-white rounded shadow-sm hover:bg-blue-700 cursor-pointer"
-            >
-              Done
-            </button>
-          </div>
         </div>
         );
       })()}

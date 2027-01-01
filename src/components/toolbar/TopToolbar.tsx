@@ -208,10 +208,11 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
         <div className="relative" ref={fileMenuRef}>
           <button
             onClick={() => setFileMenuOpen((o) => !o)}
-            className="h-[34px] mobile-portrait:h-[30px] phone-landscape:h-[30px] px-2.5 mobile-portrait:px-2 rounded-lg text-xs mobile-portrait:text-[11px] font-semibold text-slate-700 hover:bg-slate-100 active:bg-slate-200 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1 transition-colors"
+            className="h-[34px] mobile-portrait:h-[30px] phone-landscape:h-[30px] px-2.5 mobile-portrait:px-1.5 rounded-lg text-xs mobile-portrait:text-[11px] font-semibold text-slate-700 hover:bg-slate-100 active:bg-slate-200 whitespace-nowrap shrink-0 cursor-pointer flex items-center gap-1 transition-colors"
+            title="File menu"
           >
             <FileText className="w-3.5 h-3.5 text-slate-500" />
-            <span>File</span>
+            <span className="mobile-portrait:hidden">File</span>
           </button>
 
           {fileMenuOpen && (
@@ -313,23 +314,8 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
             </div>
           )}
         </div>
-      </div>
 
-      {/* Row 2 on Mobile Portrait / Centered on Desktop (Order 2, Portrait Order 3) */}
-      <div className="order-2 mobile-portrait:order-3 mobile-portrait:basis-full mobile-portrait:border-t mobile-portrait:border-slate-100 mobile-portrait:pt-1 mobile-portrait:justify-between lg:mx-auto flex items-center gap-1 min-w-0">
-        <div className="w-px h-5 bg-slate-200 mx-0.5 hidden sm:block lg:hidden" />
-
-        {/* Undo / Redo */}
-        <button onClick={undo} disabled={!canUndo} className={iconBtn} title="Undo (Ctrl+Z)">
-          <Undo2 className="w-4 h-4" />
-        </button>
-        <button onClick={redo} disabled={!canRedo} className={iconBtn} title="Redo (Ctrl+Y)">
-          <Redo2 className="w-4 h-4" />
-        </button>
-
-        <div className="w-px h-5 bg-slate-200 mx-0.5 hidden sm:block" />
-
-        {/* Quick Background Trace Image button (1-tap on mobile & desktop) */}
+        {/* Trace Image & Page Info Fill shifted to the topmost row */}
         <div className="relative" ref={traceMenuRef}>
           {(() => {
             const activePage =
@@ -351,7 +337,7 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           })()}
 
           {traceMenuOpen && (
-            <div className="fixed sm:absolute left-3 right-3 sm:left-0 sm:right-auto top-14 mobile-portrait:top-[84px] sm:top-10 sm:w-64 bg-white border border-slate-200 rounded-xl shadow-2xl p-3 z-50">
+            <div className="fixed sm:absolute left-3 right-3 sm:left-0 sm:right-auto top-14 mobile-portrait:top-[52px] sm:top-10 sm:w-64 bg-white border border-slate-200 rounded-xl shadow-2xl p-3 z-50">
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold text-slate-900">
                   Background Trace
@@ -369,14 +355,48 @@ export const TopToolbar: React.FC<TopToolbarProps> = ({
           )}
         </div>
 
-        {/* Quick Edit Info Panel button (right after Trace) */}
         <button
           onClick={onOpenTemplateForm}
           className={iconBtn}
-          title="Edit Info Panel"
-          aria-label="Edit Info Panel"
+          title="Edit Page Info"
+          aria-label="Edit Page Info"
         >
           <Pencil className="w-4 h-4" />
+        </button>
+      </div>
+
+      {/* Row 2 on Mobile Portrait / Centered on Desktop (Order 2, Portrait Order 3) */}
+      <div className="order-2 mobile-portrait:order-3 mobile-portrait:basis-full mobile-portrait:border-t mobile-portrait:border-slate-100 mobile-portrait:pt-1 mobile-portrait:justify-between lg:mx-auto flex items-center gap-1 min-w-0">
+        <div className="w-px h-5 bg-slate-200 mx-0.5 hidden sm:block lg:hidden" />
+
+        {/* Undo / Redo */}
+        <button onClick={undo} disabled={!canUndo} className={iconBtn} title="Undo (Ctrl+Z)">
+          <Undo2 className="w-4 h-4" />
+        </button>
+        <button onClick={redo} disabled={!canRedo} className={iconBtn} title="Redo (Ctrl+Y)">
+          <Redo2 className="w-4 h-4" />
+        </button>
+
+        <div className="w-px h-5 bg-slate-200 mx-0.5 hidden sm:block" />
+
+        {/* Group Select & Resize Handles icons */}
+        <button
+          onClick={toggleGroupSelectMode}
+          className={groupSelectMode ? activeBtn : iconBtn}
+          title={`Group Select: ${groupSelectMode ? 'ON' : 'OFF'}`}
+          aria-label="Toggle Group Select"
+          aria-pressed={groupSelectMode}
+        >
+          <BoxSelect className="w-4 h-4" />
+        </button>
+        <button
+          onClick={toggleResizeHandles}
+          className={resizeHandlesEnabled ? activeBtn : iconBtn}
+          title={`Resize Handles: ${resizeHandlesEnabled ? 'ON' : 'OFF'}`}
+          aria-label="Toggle Resize Handles"
+          aria-pressed={resizeHandlesEnabled}
+        >
+          <Scaling className="w-4 h-4" />
         </button>
 
         <div className="w-px h-5 bg-slate-200 mx-0.5 hidden lg:block" />
